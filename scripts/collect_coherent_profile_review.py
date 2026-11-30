@@ -44,7 +44,14 @@ def collect_review(studies, capture, source_3d, output, natural_3d=None):
                 crop['path'] = target.relative_to(output).as_posix()
                 crop['engine'] = '2D crop'
                 crop['label'] = item['label'] + ' · target crop'
-                crop['metadata'] = {**item['metadata'], 'crop_bbox_xyxy': box, 'crop_sha256': sha(target)}
+                crop_hash = sha(target)
+                crop['metadata'] = {
+                    **item['metadata'],
+                    'parent_image_sha256': item['metadata']['image_sha256'],
+                    'image_sha256': crop_hash,
+                    'crop_bbox_xyxy': box,
+                    'crop_sha256': crop_hash,
+                }
                 rows.append(crop)
     capture = Path(capture).resolve(); source_3d = Path(source_3d).resolve()
     manifest = json.loads((capture/'capture-manifest.json').read_text())
