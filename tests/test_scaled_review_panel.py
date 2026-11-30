@@ -67,10 +67,14 @@ def test_review_gallery_bundle_contains_profiles_and_crop_hashes(tmp_path):
               'pool': 'case', 'image_path': 'image.png', 'profile_path': 'profiles/case.json',
               'sample': {'annotations': [{'bbox': [5, 6, 20, 21]}]}}
     (study / 'records.json').write_text(json.dumps([record]))
+    verification = {'family': 'landing-pad', 'case': 0, 'status': 'review-needed'}
+    (study / 'summary.json').write_text(json.dumps({'cross_resolution': [verification]}))
     gallery = tmp_path / 'gallery'
     panel.make_gallery(study, gallery)
     manifest = json.loads((gallery / 'manifest.json').read_text())
     assert all(x['metadata']['profile_file'] == 'profiles/case.json' for x in manifest['images'])
+    assert all(x['metadata']['cross_resolution_verification'] == verification for x in manifest['images'])
+    assert 'flagged 1 of 1 cases' in (gallery / 'index.html').read_text()
     crop = next(x for x in manifest['images'] if x['engine'] == '2D crop')
     assert crop['metadata']['image_sha256'] == hashlib.sha256((gallery / crop['path']).read_bytes()).hexdigest()
     assert crop['metadata']['parent_image_sha256'] == record['image_sha256']

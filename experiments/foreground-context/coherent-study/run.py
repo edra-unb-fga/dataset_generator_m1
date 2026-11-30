@@ -14,7 +14,7 @@ import yaml
 ROOT = Path(__file__).resolve().parents[3]
 sys.path.insert(0, str(ROOT / 'scripts'))
 
-from dataset_generator_m1.blender_runner import monitor
+from dataset_generator_m1.blender_runner import monitor, read_swap_out_bytes
 from dataset_generator_m1.config import load_profile
 from dataset_generator_m1.identities import digest, software_identity
 from dataset_generator_m1.models import ExecutionConfig, GenerationProfile
@@ -103,7 +103,7 @@ def run(root, families, treatment, samples, seed, size, policy_path, baseline='r
         'driver_sha256': hashlib.sha256(Path(__file__).read_bytes()).hexdigest(),
         'note': 'One worker and one native thread; ordered single-pass cells.'})
     atomic_json(root/'guard-basis.json', {'available_bytes': memory.available, 'total_bytes': memory.total,
-        'swap_out_initial_bytes': psutil.swap_memory().sout, 'guards': guards,
+        'swap_out_initial_bytes': read_swap_out_bytes(), 'guards': guards,
         'timeout_seconds': policy.guards.timeout_seconds})
     outcome = monitor([command], root, 'study', policy.guards.timeout_seconds, guards)
     atomic_json(root/'result.json', outcome)

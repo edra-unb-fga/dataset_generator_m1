@@ -128,8 +128,12 @@ def worker(root, seed, sizes):
 def make_gallery(root, output):
     records=json.loads((root/'records.json').read_text()); output.mkdir(parents=True,exist_ok=False)
     recheck_path=root/'cross-resolution-recheck.json'
-    recheck=json.loads(recheck_path.read_text()) if recheck_path.exists() else None
-    if recheck:shutil.copyfile(recheck_path,output/'cross-resolution-recheck.json')
+    evidence_path=recheck_path if recheck_path.is_file() else root/'summary.json'
+    evidence=json.loads(evidence_path.read_text()) if evidence_path.is_file() else {}
+    checks=evidence.get('results', evidence.get('cross_resolution', []))
+    by_case={(item['family'], item['case']):item for item in checks}
+    if checks:
+        shutil.copyfile(evidence_path,output/evidence_path.name)
     rows=[]
     for r in records:
         source=root/r['pool']/r['image_path']; name=r['pool']+source.suffix
@@ -137,8 +141,8 @@ def make_gallery(root, output):
         if hashlib.sha256(target.read_bytes()).hexdigest()!=r['image_sha256']:raise ValueError('source checksum mismatch')
         pr=output/r['profile_path'];pr.parent.mkdir(exist_ok=True);shutil.copyfile(root/r['profile_path'],pr)
         meta={k:v for k,v in r.items() if k!='sample'};meta['sample']=r['sample'];meta['profile_file']=r['profile_path']
-        if recheck:
-            meta['cross_resolution_verification']=next(item for item in recheck['results'] if item['family']==r['family'] and item['case']==r['case'])
+        if (r['family'], r['case']) in by_case:
+            meta['cross_resolution_verification']=by_case[r['family'], r['case']]
         label=f"{r['family']} · case {r['case']} · {r['kind']} · {r['size']} · {r['variant']} · {r['source_group']} · {r['size_stratum']} scale · shade activation {'forced' if r['shade_forced'] else 'disabled'}"
         entry={'path':'images/'+name,'engine':'2D full','family':r['family'],'condition':r['kind'],'label':label,'metadata':meta}
         rows.append(entry)
@@ -156,11 +160,11 @@ def make_gallery(root, output):
     manifest={'title':'Fixed and scaled capture: final review','images':rows}
     (output/'manifest.json').write_text(json.dumps(manifest,indent=2,ensure_ascii=False)+'\n')
     build(output/'manifest.json',output/'index.html')
-    if recheck:
+    if checks:
         page=output/'index.html';content=page.read_text();anchor='<div id="filters"></div>'
-        notice=('<p><strong>Cross-resolution review needed:</strong> the original comparison used the wrong foreground coordinate convention. '
-                'The corrected recheck found one landing case with an object accepted at 640 and rejected at 1280 near the visibility threshold. '
-                '<a href="cross-resolution-recheck.json">Inspect the corrected verification</a>. Within-resolution pairs passed their geometry and mask checks.</p>')
+        flagged=sum(item['status'] != 'pass' for item in checks)
+        notice=(f'<p><strong>Cross-resolution verification</strong> flagged {flagged} of {len(checks)} cases. '
+                f'<a href="{evidence_path.name}">Inspect the verification details</a>.</p>')
         if content.count(anchor)!=1:raise ValueError('Unexpected gallery template')
         page.write_text(content.replace(anchor,notice+anchor))
     print(f'Gallery: {len(records)} images, {len(rows)} cards',flush=True)

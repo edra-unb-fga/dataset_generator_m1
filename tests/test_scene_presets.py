@@ -43,6 +43,7 @@ def test_weighted_ground_validation_and_sampled_controls():
     p['caster_count']=[1,1]
     p['caster_shapes']=[{'value':'overhead-slats','weight':1}]
     p=Preset.model_validate(p)
+    assert p.model_dump(mode='json')['ground_weights'] == [{'index':1,'weight':1}]
     args=(p, 44, 0, Treatment(id='base').model_dump(mode='json'), EnvironmentGeometrySettings().model_dump(mode='json'))
     with pytest.raises(ValueError): sample(*args,1,1)
     result=sample(*args,2,1)
@@ -147,12 +148,20 @@ def test_balanced_candidate_mixture_validates_catalog_and_samples_chunks(tmp_pat
     with pytest.raises(ValueError,match='preset-controlled fields'): pilot.PilotConfig.model_validate(conflict)
     conflicting_wear=json.loads(json.dumps(candidate)); conflicting_wear['procedural']['members'][0]['treatment_overrides']['wear']={'fade':.1}
     with pytest.raises(ValueError,match='wear conflicts'): pilot.PilotConfig.model_validate(conflicting_wear)
+    wrong_identity=json.loads(json.dumps(candidate))
+    wrong_identity['procedural']['members'][0]['treatment_overrides']['id']='other'
+    with pytest.raises(ValueError,match='identity or pairing'):
+        pilot.PilotConfig.model_validate(wrong_identity)
     incompatible=json.loads(json.dumps(candidate)); incompatible['treatments'][0]['ground_material']={'mode':'color-only','primary_index':0}
     with pytest.raises(ValueError,match='not eligible'): pilot.PilotConfig.model_validate(incompatible)
     wrong={**candidate,'grounds':list(reversed(grounds))}; path=tmp_path/'config.json';path.write_text(json.dumps(wrong))
     with pytest.raises(ValueError, match='does not match declared asset_id'): pilot.prepare(path,tmp_path/'wrong')
+    for member in candidate['procedural']['members']:
+        member['treatment_overrides'].update(occluder='false', exposure_ev='1.0')
     path.write_text(json.dumps(candidate))
     whole=pilot.prepare(path,tmp_path/'whole')
+    assert all(job['treatment']['occluder'] is False for job in whole['jobs'])
+    assert all(job['treatment']['exposure_ev'] == 1.0 for job in whole['jobs'])
     assert [a['manifest']['asset_id'] for a in whole['contract']['assets'] if a['kind']=='ground'] == ['Ground068','Asphalt012','Concrete034']
     legacy={**candidate}; legacy.pop('procedural'); path.write_text(json.dumps(legacy))
     old=pilot.prepare(path,tmp_path/'legacy')

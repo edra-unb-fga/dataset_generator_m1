@@ -10,14 +10,18 @@ work, and historical stopped or superseded results. [Scene presets](SCENE_PRESET
 visual context independently of annotation families. Remaining real-image calibration, model-transfer
 evidence and multi-hardware baselines are open; synthetic screens do not establish production readiness.
 
-### Planned coherent-defaults round
+### Coherent-profile review and default decisions
 
-The closing review prepares resolution-scaled balanced 2D candidates using a
+The closing review delivered resolution-scaled balanced 2D candidates in draft PR #89 using a
 640-pixel reference and the shorter output dimension. These are provisional
 engineering settings, not calibrated motion blur. The broader 2D background
 screen and a targeted 640/1280 comparison inform the family reviews; each
 default remains subject to its own approval. The two 3D mixtures are reviewed
 separately, and their different natural draws do not establish artifact rates.
+The [closing evidence](experiments/coherent-scene-studies-v1/2026-11-06-scaled-closing.md)
+records the one landing target that crossed the visibility threshold between
+640px and 1280px. It is a diagnostic for #29. Issues #85, #86 and #87 remain
+active through consolidation and review, with separate approval for each default.
 
 The follow-up profile and resource-boundary review is recorded in
 [organization and behavior boundaries](reviews/2026-11-05-organization-and-boundaries.md).
@@ -127,10 +131,6 @@ deliveries; the follow-ups above repair acceptance gaps rather than rewriting th
 - [x] [#6](https://github.com/edra-unb-fga/dataset_generator_m1/issues/6): continuously sample the coordinator, workers, and descendants with bounded auditable telemetry and an explicit opt-out.
 - [ ] [#29](https://github.com/edra-unb-fga/dataset_generator_m1/issues/29): improve landing requested-count fulfillment using complete placement evidence without silent policy drift.
 - [ ] [#27](https://github.com/edra-unb-fga/dataset_generator_m1/issues/27): calibrate background QA warnings and hard failures after complete placement diagnostics.
-- [ ] [#28](https://github.com/edra-unb-fga/dataset_generator_m1/issues/28): establish reviewed benchmark baselines by hardware class using hardened continuous process-tree evidence; no universal timing budget exists yet.
-  The portable [execution tuning workflow](EXECUTION_TUNING.md) now generates capacity candidates and
-  repeated-evidence local overrides; the [3–6 worker study](experiments/execution-tuning-v1/README.md)
-  supplies one-host evidence. Additional hardware classes remain required.
 
 The bounded [background performance round](PERFORMANCE_ROUND_TWO.md) removes redundant work with
 exact-output production evidence and unchanged defaults. Its [local report](experiments/background-performance-v1/README.md)
@@ -139,6 +139,7 @@ decision; preserve deterministic commits, bounded memory, stop/resume and any ex
 
 ## Later
 
+- [ ] [#28](https://github.com/edra-unb-fga/dataset_generator_m1/issues/28): establish reviewed benchmark baselines by hardware class using continuous process-tree evidence. The [execution tuning workflow](EXECUTION_TUNING.md) and [3–6 worker study](experiments/execution-tuning-v1/README.md) provide one-host evidence. Broader baselines require additional hardware classes.
 - [ ] [#31](https://github.com/edra-unb-fga/dataset_generator_m1/issues/31): implement reviewed typed nested placement without changing landing/manometro controls.
 - [ ] Promote bounded decoded-asset caching only under measured representative reuse; synthesized-background caching remains experimental.
 - [ ] Add COCO/RLE export only when real mask topology evidence justifies the additional format.

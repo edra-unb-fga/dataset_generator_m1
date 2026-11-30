@@ -26,6 +26,13 @@ class WeightedGround(Strict):
     asset_id: str | None = Field(default=None, min_length=1, max_length=128)
     weight: float = Field(gt=0, le=1000)
 
+    @model_serializer(mode='wrap')
+    def serialize_asset_id(self, handler):
+        result=handler(self)
+        if self.asset_id is None:
+            result.pop('asset_id', None)
+        return result
+
 class SingleSpotFill(Strict):
     power_w: float = Field(gt=0, le=10000)
     size_m: float = Field(ge=.01, le=10)

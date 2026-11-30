@@ -82,8 +82,9 @@ review of both its index and ID. Legacy entries without asset IDs retain index-o
 Prepare using `uv run python scripts/blenderproc_pilot.py prepare --config configs/local/balanced.json
 --output-dir outputs/experiments/balanced-candidate`, then use the normal render, export and report
 commands in the pilot README. Mix members embed full presets and positive weights; edit those and the
-strict treatment overrides as needed. Preset-owned lighting, roughness, environment, shadow, caster
-and lamp fields cannot be overridden per member; material states own roughness and wear. When
+strict treatment overrides as needed. The treatment ID and pairing belong to the
+template. Preset-owned lighting, roughness, environment, shadow, caster and lamp
+fields cannot be overridden per member. Material states own roughness and wear. When
 material states are supplied, a member wear override is rejected. A fixed
 ground-material primary must be eligible for every possible selected preset. Scene offsets preserve the selected mixture sequence. Review
 rendered scenes and annotations before promoting or using the candidate.

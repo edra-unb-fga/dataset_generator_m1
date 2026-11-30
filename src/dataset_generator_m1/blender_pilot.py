@@ -253,6 +253,8 @@ class PilotConfig(Strict):
                     raise ValueError('Mixture overrides conflict with preset-controlled fields: ' + ', '.join(sorted(overwritten)))
                 if 'ground_material' in member.treatment_overrides:
                     raise ValueError('Mixture treatment overrides cannot replace ground material selection')
+                if {'id', 'paired_reference'} & member.treatment_overrides.keys():
+                    raise ValueError('Scene mixture members cannot override treatment identity or pairing')
                 Treatment.model_validate({**self.treatments[0].model_dump(mode='json'), **member.treatment_overrides})
         if self.environment_geometry_settings is not None:
             if self.environment_mix is None and self.procedural is None:
@@ -453,7 +455,9 @@ def prepare(config_path,output):
                         state = states[int(preset_stream(config.seed, sequence_index, 'material-state').choice(len(states), p=weights / weights.sum()))]
                         resolved['treatment'].update(roughness=state.roughness, wear=state.wear.model_dump(mode='json') if state.wear is not None else None)
                         resolved['material_state'] = state.model_dump(mode='json')
-                    Treatment.model_validate(resolved['treatment'])
+                    validated_treatment = Treatment.model_validate(resolved['treatment'])
+                    if isinstance(config.procedural, SceneMixture):
+                        resolved['treatment'] = validated_treatment.model_dump(mode='json')
                     EnvironmentGeometrySettings.model_validate(resolved['environment_geometry_settings'])
                     jobs[-1].update(resolved)
                 variant=treatment.ground_material

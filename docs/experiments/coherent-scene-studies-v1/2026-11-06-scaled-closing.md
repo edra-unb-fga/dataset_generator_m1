@@ -36,8 +36,26 @@ unmatched, reuse assets and do not measure clipping or shadow prevalence. No new
 3D runtime was allocated. The final user review is separate for each 2D family
 and for 3D; unapproved candidates are not promoted.
 
-Raw images, driver snapshots and artifacts remain under ignored
-`outputs/experiments/scaled-review-full-20261106/`; the local 2D and 3D galleries
-and checksum-verified portable review bundles remain separately retained. See
-`experiments/foreground-context/coherent-study/scaled_review.py` for the study
-invocation and `scripts/package_review_gallery.py` for bundle verification.
+The original study and corrected verification are retained under
+`outputs/experiments/scaled-review-full-20261106/`. The checksum-verified
+`outputs/experiments/scaled-review-combined-portable.zip` contains 246 cards and
+358 files, including the resolved profile snapshots and review notes. Its SHA-256 is
+`b2b6a07b9d7d3890f7c269772b8fe3913778a40f3c8267db2a534aaac50dbd28`.
+Extract it and open `index.html`. The archive excludes raw pools and input assets.
+
+To regenerate the 2D panel with the current verifier, install the project
+dependencies, supply the same foreground and background assets, then run from
+the repository root using fresh output paths:
+
+```bash
+PYTHONPATH=src python experiments/foreground-context/coherent-study/scaled_review.py \
+  --output-dir outputs/experiments/scaled-review-reproduction \
+  --seed 20261107 --sizes 640 1280
+PYTHONPATH=src python experiments/foreground-context/coherent-study/scaled_review.py \
+  --output-dir outputs/experiments/scaled-review-reproduction \
+  --gallery outputs/experiments/scaled-review-reproduction-gallery
+```
+
+Read `summary.json` for any flagged cross-resolution cases before interpreting
+the gallery. The [bundle packager](../../../scripts/package_review_gallery.py)
+verifies images, profile links and checksums after extracting into a fresh directory.

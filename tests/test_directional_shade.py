@@ -92,6 +92,24 @@ def test_inline_directional_override_preserves_unset_settings_and_can_disable(tm
     assert resolved.reference_graph['scene']['inline']['lighting'] == {'directional_shade': {'probability': 0}}
 
 
+@pytest.mark.parametrize(('override', 'shape', 'weights'), [
+    ({'shape': 'band'}, 'band', (1., 1., 1., 1.)),
+    ({'shape_weights': [4, 3, 2, 1]}, 'mixed', (4., 3., 2., 1.)),
+])
+def test_explicit_directional_shape_survives_composer_save(tmp_path, override, shape, weights):
+    from dataset_generator_m1.config import load_profile
+    from dataset_generator_m1.configurator import default_composer, save_composer
+
+    composer = default_composer('landing-pad')
+    composer['scene'] = 'builtin:scene/coherent-varied'
+    composer['inline'] = {'scene': {'lighting': {'directional_shade': override}}}
+    resolved = load_profile(save_composer(composer, tmp_path/'composer.yaml'))
+    shade = resolved.profile.scene.lighting.directional_shade
+    assert shade.shape == shape
+    assert shade.shape_weights == weights
+    assert shade.probability == .55
+
+
 @pytest.mark.parametrize(('field', 'minimum', 'maximum'), [
     ('strength', 0, .8), ('width', .01, 1.5), ('softness', 0, .5),
     ('offset', -1, 1), ('angle_degrees', -360, 360),

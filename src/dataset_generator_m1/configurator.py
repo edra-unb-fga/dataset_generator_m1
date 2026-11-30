@@ -13,7 +13,7 @@ from rich.prompt import Prompt
 from rich.table import Table
 
 from .catalog import list_profiles, show_profile
-from .config import load_profile, load_yaml_strict, _resolve_reference
+from .config import dump_inline_lighting, load_profile, load_yaml_strict, _resolve_reference
 from .filters import SUPPORTED_TRANSFORMS, validate_transform_specs
 from .execution import format_execution_plan, resolve_worker_count
 from .families import family_names
@@ -33,6 +33,9 @@ APPEARANCE_IDS = appearance_references()
 def _composer_payload(document: dict[str, Any] | GenerationComposer) -> dict[str, Any]:
     model = document if isinstance(document, GenerationComposer) else GenerationComposer.model_validate(document)
     payload = model.model_dump(mode="json", exclude_none=True)
+    scene = model.inline.scene
+    if scene is not None and scene.lighting is not None:
+        payload["inline"]["scene"]["lighting"] = dump_inline_lighting(scene.lighting)
     appearance = payload["appearance"]
     for key in ("background", "foreground", "final"):
         if not appearance.get(key):

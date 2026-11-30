@@ -8,7 +8,7 @@ os.environ.setdefault('NO_ALBUMENTATIONS_UPDATE','1')
 import albumentations as A
 import cv2, numpy as np, psutil
 from PIL import Image
-from dataset_generator_m1.blender_runner import monitor
+from dataset_generator_m1.blender_runner import monitor, read_swap_out_bytes
 from guarded_effect_combinations import Policy,resolve_guards
 from study_surface_2d import atomic_json
 cv2.setNumThreads(1)
@@ -76,7 +76,10 @@ def worker(out):
    rows.append({'path':rel,'engine':source['engine'],'family':source['family'],'condition':name+' / '+level,'label':f"{source['engine']} · {source['family']} · {source['slot']} · {name} {level}",'metadata':meta})
    if source['annotations']:
     a=max(source['annotations'],key=lambda q:(q['bbox'][2]-q['bbox'][0])*(q['bbox'][3]-q['bbox'][1]));x1,y1,x2,y2=map(int,a['bbox']);box=(max(0,x1-10),max(0,y1-10),min(image.shape[1],x2+10),min(image.shape[0],y2+10)); cp='images/crop-'+Path(rel).name;Image.fromarray(image).crop(box).save(gallery/cp)
-    rows.append({'path':cp,'engine':source['engine']+' crops','family':source['family'],'condition':name+' / '+level,'label':f"{source['family']} · {source['slot']} · {name} {level} · crop",'metadata':{**meta,'crop_bbox_xyxy':box,'crop_sha256':digest(gallery/cp)}})
+    crop_hash=digest(gallery/cp)
+    crop_metadata={**meta,'parent_image_sha256':meta['image_sha256'],
+                   'image_sha256':crop_hash,'crop_sha256':crop_hash,'crop_bbox_xyxy':box}
+    rows.append({'path':cp,'engine':source['engine']+' crops','family':source['family'],'condition':name+' / '+level,'label':f"{source['family']} · {source['slot']} · {name} {level} · crop",'metadata':crop_metadata})
   atomic_json(out/'progress.json',{'completed_sources':len({(x['engine'],x['family'],x['slot']) for x in allsrc[:allsrc.index(source)+1]}),'total_sources':len(allsrc),'gallery_cards':len(rows)})
   atomic_json(gallery/'manifest.json',{'title':'Domain adaptation and capture effects: matched screen','images':rows})
  atomic_json(out/'summary.json',{'status':'complete','sources':len(allsrc),'cards':len(rows),'variants_per_source':len(variants),'backend':A.__version__,'refs':[{'id':r['id'],'sha256':r['sha256']} for r in refs],'limitations':['2D source images are JPEGs; JPEG treatment simulates an additional compression cycle.','3D examples are post-render RGB changes and do not create new masks.','Reference images are development backgrounds, not a real-camera or independent holdout.','Forced variants are not frequency estimates or evidence of detector performance.']})
@@ -85,7 +88,7 @@ def main():
  p=argparse.ArgumentParser();p.add_argument('--output-dir',type=Path,required=True);p.add_argument('--worker',action='store_true');a=p.parse_args();out=a.output_dir.resolve()
  if a.worker:worker(out);return
  policy_path=ROOT/'experiments/domain-adaptation-v1/local-warning-policy.json'; policy=Policy.model_validate_json(policy_path.read_bytes()); memory=psutil.virtual_memory();guards=resolve_guards(policy.guards,memory.total,memory.available)
- out.mkdir(parents=True,exist_ok=False);shutil.copy2(__file__,out/'driver-source.py');shutil.copy2(policy_path,out/'policy.json');atomic_json(out/'guard-basis.json',{'available_bytes':memory.available,'total_bytes':memory.total,'swap_out_initial_bytes':psutil.swap_memory().sout,'guards':guards}); result=monitor([[sys.executable,str(Path(__file__).resolve()),'--worker','--output-dir',str(out)]],out,'screen',policy.guards.timeout_seconds,guards);atomic_json(out/'result.json',result)
+ out.mkdir(parents=True,exist_ok=False);shutil.copy2(__file__,out/'driver-source.py');shutil.copy2(policy_path,out/'policy.json');atomic_json(out/'guard-basis.json',{'available_bytes':memory.available,'total_bytes':memory.total,'swap_out_initial_bytes':read_swap_out_bytes(),'guards':guards}); result=monitor([[sys.executable,str(Path(__file__).resolve()),'--worker','--output-dir',str(out)]],out,'screen',policy.guards.timeout_seconds,guards);atomic_json(out/'result.json',result)
  if result['status']!='complete':raise RuntimeError(f"{result['status']}: {result['reason']}")
  print(out)
 if __name__=='__main__':main()

@@ -9,12 +9,21 @@ from time import monotonic
 from .blender_execution import resolve_execution
 
 
+def read_swap_out_bytes():
+    """Return the host counter, or None when the platform cannot supply it."""
+    import psutil
+
+    try:
+        return psutil.swap_memory().sout
+    except (psutil.Error, OSError, RuntimeError, AttributeError):
+        return None
+
+
 def monitor(commands, root, name, seconds, guards, *, gpu=False):
     import psutil
     from .blender_pilot import atomic_json
     started=monotonic();observations=[];gpu_samples=[];reason=None;warnings=[]
-    try:swap0=psutil.swap_memory().sout
-    except (OSError, RuntimeError, AttributeError):swap0=None
+    swap0=read_swap_out_bytes()
     processes=[];logs=[];last_gpu=-1;gpu_free=None
     try:
         for index,command in enumerate(commands):
@@ -32,8 +41,8 @@ def monitor(commands, root, name, seconds, guards, *, gpu=False):
                     try:rss+=child.memory_info().rss
                     except psutil.Error:pass
             elapsed=monotonic()-started;available=psutil.virtual_memory().available
-            try:swap=max(0,psutil.swap_memory().sout-swap0) if swap0 is not None else None
-            except (OSError, RuntimeError, AttributeError):swap=None
+            current_swap=read_swap_out_bytes() if swap0 is not None else None
+            swap=max(0,current_swap-swap0) if current_swap is not None else None
             observations.append({'seconds':elapsed,'rss_bytes':rss,'available_bytes':available,'swap_out_delta_bytes':swap})
             swap_reason=('swap-telemetry-unavailable' if swap is None else 'host-swap-out' if swap>guards['max_swap_out_mib']*2**20 else None)
             if swap_reason and guards.get('swap_out_action')=='warn' and swap_reason not in warnings:

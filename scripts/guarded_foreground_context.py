@@ -14,7 +14,7 @@ import signal
 import sys
 
 import psutil
-from dataset_generator_m1.blender_runner import monitor
+from dataset_generator_m1.blender_runner import monitor, read_swap_out_bytes
 from study_guard_policy import GuardSettings, Policy, resolve_guards
 from study_foreground_context import DEFAULT_MATRIX
 from study_surface_2d import atomic_json
@@ -40,7 +40,7 @@ def run(config, output_dir, phase, samples, policy_path=DEFAULT_POLICY, matrix_p
     shutil.copyfile(__file__, root/'guard-driver-source.py')
     atomic_json(root/'execution.json', policy.execution.model_dump(mode='json'))
     atomic_json(root/'guard-basis.json', {'total_bytes': memory.total, 'available_bytes': memory.available,
-        'swap_out_initial_bytes': psutil.swap_memory().sout, 'guards': guards,
+        'swap_out_initial_bytes': read_swap_out_bytes(), 'guards': guards,
         'timeout_seconds': policy.guards.timeout_seconds})
     command = [sys.executable, str(ROOT/'scripts/study_foreground_context.py'), '--config', str(config),
         '--output-dir', str(root/'study'), '--phase', phase, '--samples', str(samples),

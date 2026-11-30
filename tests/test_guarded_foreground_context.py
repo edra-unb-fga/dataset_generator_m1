@@ -17,9 +17,14 @@ def test_adaptive_guards_reserve_headroom():
         guarded.resolve_guards(settings, 16 * 2**30, 2 * 2**30)
 
 
-def test_run_records_policy_invocation_and_guards_without_generation(tmp_path, monkeypatch):
+@pytest.mark.parametrize("swap_bytes", [42, None])
+def test_run_records_policy_invocation_and_guards_without_generation(tmp_path, monkeypatch, swap_bytes):
     monkeypatch.setattr(guarded.psutil, 'virtual_memory', lambda: SimpleNamespace(total=16*2**30, available=8*2**30))
-    monkeypatch.setattr(guarded.psutil, 'swap_memory', lambda: SimpleNamespace(sout=42))
+    def swap_memory():
+        if swap_bytes is None:
+            raise OSError('swap telemetry unavailable')
+        return SimpleNamespace(sout=swap_bytes)
+    monkeypatch.setattr(guarded.psutil, 'swap_memory', swap_memory)
     observed = {}
     def fake_monitor(commands, root, name, seconds, guards):
         observed.update(command=commands[0], seconds=seconds, guards=guards)
@@ -30,7 +35,7 @@ def test_run_records_policy_invocation_and_guards_without_generation(tmp_path, m
     assert result == root
     assert json.loads((root/'result.json').read_text())['status'] == 'complete'
     assert json.loads((root/'execution.json').read_text())['workers'] == 2
-    assert json.loads((root/'guard-basis.json').read_text())['swap_out_initial_bytes'] == 42
+    assert json.loads((root/'guard-basis.json').read_text())['swap_out_initial_bytes'] == swap_bytes
     assert observed['guards']['max_swap_out_mib'] == 16
     assert observed['seconds'] == 1800
     assert '--execution-policy' in observed['command'] and '--matrix' in observed['command']

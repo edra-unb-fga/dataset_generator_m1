@@ -33,7 +33,7 @@ being counted as successful evidence.
 
 ## Cross-engine prototype
 
-The isolated [sample-contract prototype](../../../prototypes/cross_engine_contract/README.md) checks
+The isolated [sample-contract prototype](https://github.com/edra-unb-fga/dataset_generator_m1/tree/c4024550a81cf253b592015c755f751cb222656c/prototypes/cross_engine_contract) remains on a separate branch and checks
 illustrative records and a small number of native local artifacts. It intentionally distinguishes planar
 cropped alpha coverage from 3D binary masks. It does not supply an integrated adapter, shared class map,
 version migration or shared scheduling; see [#84](https://github.com/edra-unb-fga/dataset_generator_m1/issues/84).

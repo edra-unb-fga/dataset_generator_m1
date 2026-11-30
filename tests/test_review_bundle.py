@@ -49,7 +49,7 @@ def test_review_bundle_verifier_detects_tampering(tmp_path):
     gallery = tmp_path / 'gallery'
     gallery.mkdir()
     (gallery / 'sample.png').write_bytes(b'image')
-    (gallery / 'manifest.json').write_text(json.dumps({'images': [{'path': 'sample.png'}]}))
+    (gallery / 'manifest.json').write_text(json.dumps({'images': [{'path': './sample.png'}]}))
     archive = tmp_path / 'valid.zip'
     package(gallery, archive, tmp_path)
     altered = tmp_path / 'altered.zip'
@@ -58,3 +58,16 @@ def test_review_bundle_verifier_detects_tampering(tmp_path):
             destination.writestr(name, b'tampered' if name == 'sample.png' else source.read(name))
     with pytest.raises(ValueError, match='Checksum mismatch'):
         verify(altered)
+
+
+def test_packaging_rejects_stale_image_provenance(tmp_path):
+    gallery = tmp_path / 'gallery'
+    gallery.mkdir()
+    (gallery / 'sample.png').write_bytes(b'changed image bytes')
+    (gallery / 'manifest.json').write_text(json.dumps({'images': [{
+        'path': 'sample.png', 'metadata': {'image_sha256': '0' * 64},
+    }]}))
+    archive = tmp_path / 'bundle.zip'
+    with pytest.raises(ValueError, match='differs from gallery manifest'):
+        package(gallery, archive, tmp_path)
+    assert not archive.exists()

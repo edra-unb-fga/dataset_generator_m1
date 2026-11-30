@@ -166,8 +166,10 @@ class DirectionalShadeConfig(StrictModel):
     longitudinal_offset: tuple[ShadeOffset, ShadeOffset] = (-0.3, 0.3)
 
     @model_serializer(mode="wrap")
-    def serialize_shape(self, handler):
+    def serialize_shape(self, handler, info):
         result = handler(self)
+        if isinstance(info.context, dict) and info.context.get("preserve_inline_shade"):
+            return result
         if self.shape != "mixed":
             result.pop("shape_weights", None)
         if self.shape == "band":
@@ -202,7 +204,9 @@ class SceneLightingConfig(StrictModel):
     @model_serializer(mode="wrap")
     def serialize_omitted_shade(self, handler, info):
         result = handler(self)
-        preserve_disabled = isinstance(info.context, dict) and info.context.get('preserve_disabled_shade', False)
+        preserve_disabled = isinstance(info.context, dict) and (
+            info.context.get("preserve_disabled_shade") or info.context.get("preserve_inline_shade")
+        )
         if self.shade is None or (not preserve_disabled and (self.shade.probability == 0 or self.shade.strength[1] == 0)):
             result.pop('shade', None)
         if self.directional_shade is None or (not preserve_disabled and (self.directional_shade.probability == 0 or self.directional_shade.strength[1] == 0)):

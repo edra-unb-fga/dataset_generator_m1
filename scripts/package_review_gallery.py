@@ -30,6 +30,12 @@ def _safe_path(root: Path, relative: str) -> Path:
     return resolved
 
 
+def _check_image_digest(row: dict, digest: str) -> None:
+    declared = row.get('metadata', {}).get('image_sha256')
+    if declared is not None and declared != digest:
+        raise ValueError(f"Image checksum differs from gallery manifest: {row['path']}")
+
+
 def _sanitize(value, workspace: Path):
     if isinstance(value, dict):
         result = {}
@@ -83,6 +89,7 @@ def package(gallery: Path, archive: Path, workspace: Path, notes: Path | None = 
             destination = stage / image
             destination.parent.mkdir(parents=True, exist_ok=True)
             shutil.copyfile(source, destination)
+            _check_image_digest(row, hashlib.sha256(destination.read_bytes()).hexdigest())
             profile = row.get('metadata', {}).get('profile_file')
             if profile:
                 source_profile = _safe_path(gallery, profile)
@@ -140,7 +147,8 @@ def verify(archive: Path) -> dict:
                 raise ValueError(f'Checksum mismatch: {name}')
         manifest = json.loads((root / 'manifest.json').read_text())
         for row in manifest['images']:
-            _safe_path(root, row['path'])
+            image = _safe_path(root, row['path'])
+            _check_image_digest(row, expected[image.relative_to(root).as_posix()])
             profile = row.get('metadata', {}).get('profile_file')
             if profile:
                 _safe_path(root, profile)
