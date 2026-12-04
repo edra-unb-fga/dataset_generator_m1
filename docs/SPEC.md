@@ -28,7 +28,7 @@ start [--config COMPOSER]
 catalog list
 catalog show PROFILE-REFERENCE [--config COMPOSER]
 catalog promote --config COMPOSER --stage background|foreground|final --id ID
-configure --family landing|manometro --output COMPOSER
+configure --family landing-pad|landing|manometro --output COMPOSER
 resolve --config COMPOSER [--overrides FILE] [--set PATH=VALUE...]
 validate --config COMPOSER
 preview scenes --config COMPOSER [--variants VARIANTS] --samples N --output-dir DIR
@@ -48,8 +48,12 @@ It refuses non-TTY use with equivalent atomic-command guidance.
 
 Every atomic leaf command accepts `--display auto|live|full|plain|quiet` and `--output-format human|json`. `auto` selects a full-screen Rich display for sufficiently large interactive terminals, an inline Live display for smaller terminals, and plain output otherwise. JSON disables generation display and emits exactly one versioned result or error document. Rich follows normal terminal and `NO_COLOR` behavior.
 
-`num_images`, `qa_samples`, and `execution.workers` are ordinary declared leaf overrides. `realistic-heavy` is the shipped
-appearance default and participates in the resolved contract hash.
+`num_images`, `qa_samples`, and `execution.workers` are ordinary declared leaf overrides. New composers
+for landing and landing-pad select `coherent-varied` scene and `coherent-balanced-scaled` appearance
+when no appearance is supplied. Manometro uses `standard` scene and `realistic-heavy` appearance
+by default. Explicit appearance at creation pairs with `standard` scene. Loading a saved composer
+continues to resolve omitted appearance to `realistic-heavy`. The resolved profiles participate in
+the contract hash.
 Scene previews use named variant YAML overlays. Augmentation matrix files are strict appearance-only
 contracts and fail before artifacts are created if they attempt to change geometry or sources.
 
@@ -297,7 +301,7 @@ continues to require strict contract/catalog equality. No cross-machine resume i
 ### Experimental drone scenarios and materials
 
 The four catalog-visible `drone-*-candidate` appearance bundles are experimental, compatible with
-landing and landing-pad, and do not replace `realistic-heavy`. Natural and forced comparisons are
+landing and landing-pad, and require explicit selection. Natural and forced comparisons are
 documented in [DRONE_PRESETS.md](DRONE_PRESETS.md). They express scenario judgments, not camera
 calibration or demonstrated training benefit. Manometro keeps generic baseline regression coverage.
 
@@ -389,3 +393,13 @@ each layer back to 8-bit sRGB. It changes appearance only: sampling, the shared 
 full/visible coverage and annotations remain unchanged. Legacy omission preserves its existing
 identity and behavior. This mode remains experimental; the initial paired screen and its limits are
 recorded in `experiments/camera-environments-v1/README.md`.
+
+Optional `scene.lighting.directional_shade` supplies a deterministic independently
+sampled scene-plane band, or explicitly selected finite rectangle or ellipse, with bounded
+width, direction, position, attenuation and edge softness. Finite shapes also have bounded
+length and longitudinal position. Generated schemas constrain each range endpoint; runtime also
+rejects reversed ranges. It affects the composed RGB image through the shared homography,
+before capture, without changing masks or annotations. Omission and disabled
+configuration retain existing rendering and canonical serialization. It is a
+qualitative environmental shade approximation; it does not model physical casters
+or contact shadows. See `SURFACE_RENDERING.md` for configuration bounds.

@@ -10,9 +10,62 @@ work, and historical stopped or superseded results. [Scene presets](SCENE_PRESET
 visual context independently of annotation families. Remaining real-image calibration, model-transfer
 evidence and multi-hardware baselines are open; synthetic screens do not establish production readiness.
 
+### Coherent-profile review and default decisions
+
+The closing review delivered resolution-scaled balanced 2D profiles in PR #89 using a
+640-pixel reference and the shorter output dimension. These are provisional
+engineering settings, not calibrated motion blur. The broader 2D background
+screen and a targeted 640/1280 comparison informed approval of the coordinated
+pair for new landing-pad and landing composers. The manometro scaled profile
+remains opt-in. The 3D choice remains pending, and the two mixtures' different
+natural draws do not establish artifact rates.
+The [closing evidence](experiments/coherent-scene-studies-v1/2026-11-06-scaled-closing.md)
+records the one landing target that crossed the visibility threshold between
+640px and 1280px. It is a diagnostic for #29. Consolidation is delivered in #89
+for #85. The remaining per-family and 3D decisions are tracked in #86 and #87.
+
+The follow-up profile and resource-boundary review is recorded in
+[organization and behavior boundaries](reviews/2026-11-05-organization-and-boundaries.md).
+Reconcile study-only versus ordinary-run policies, retain original evidence, and
+review each proposed family and 3D default independently. Further work includes
+structured plastic texture (#63), signal-dependent capture and reference-based
+adaptation (#61), resource monitoring (#90) and experiment retention (#91), and
+the separate cross-engine and real-image work (#84, #59 and #64). Do not treat visual preference
+as evidence of model improvement or automatically delete local results.
+
+The [coherent-scene evidence index](experiments/coherent-scene-studies-v1/README.md) now records
+the opt-in varied 2D candidates and matched, natural and targeted 3D lighting screens. Conditional
+single-spot fill and a main-lamp power cap are configurable in the experimental indoor presets.
+The reviewed samples still include pale targets and conspicuous shadows; the revised natural draw
+does not validate fill frequency. Review each family and the 3D mixture separately before any
+default promotion. Compact source and evidence are under draft PR #89; original galleries and
+archives remain local-only.
+
+The active follow-up prepares opt-in, reviewable indoor, walled-outdoor and open-scene mixtures
+and stronger 2D candidates. Ground eligibility belongs to scene profiles; material/wear and light
+distributions are provisional. A curated 3D default and each 2D family default require individual
+human review before promotion. See the review artifacts and source-revision details for what was
+actually evaluated; a candidate or test is not itself a promoted default.
+
+The isolated cross-engine sample contract prototype compares native annotation evidence without
+equating 2D alpha coverage with 3D binary masks. Its next step is explicit class mapping, broader
+native validation and interchange/version migration design, tracked in [#84](https://github.com/edra-unb-fga/dataset_generator_m1/issues/84). A future optional engine integration
+must also settle lifecycle, scheduling, failures, resume, resource accounting, platform installation
+and hardware-independent configuration. Maintain a useful standalone BlenderProc path until those
+contracts are proven.
+
+Requested-count fulfillment #29 is the next reliability study. Background-QA calibration #27 remains
+separate. Hardware-class baselines #28, nested placement #31, real-reference and
+detector comparisons #59/#61/#64, and remaining lighting/material and occlusion work #62/#63 retain
+their separate acceptance criteria. More 2D performance work should begin with paired bottleneck and
+memory measurements: candidate opportunities include asset reuse, measured background synthesis cost,
+and optional GPU or distributed execution; none is a committed speedup or current capability. True
+ground displacement, independent per-map UV transformations, broad world generation and automatic
+deletion of experiment data remain deferred.
+
 ### Procedural consolidation follow-up
 
-The optional harness now has reusable `open`, `outdoor` and `indoor` scene presets, explicit sampled
+The earlier consolidation delivered reusable `open`, `outdoor` and `indoor` scene presets, explicit sampled
 light/caster/material controls and ordinary seeded scene preparation. The
 [bounded visual screen](experiments/procedural-scenes-v1/README.md) establishes execution evidence,
 with source-revision limits, rather than calibrated distributions.
@@ -21,7 +74,9 @@ The [ground/material screen](experiments/ground-material-study-v1/README.md) sub
 independent view-relative mapping, explicit directional sun, coherent UV tangents and controlled
 material blends in 24 GPU cells. Coherent and deliberately mismatched modes remain opt-in. It
 primarily diversifies ground/context and does not establish better plastic-pad reflections or model
-transfer; it leaves the following priorities open:
+transfer; it identified the following priorities for the coherent-defaults round. That round has
+since introduced an opt-in mixture with ground eligibility and member-level treatments; its visual
+and default-promotion decisions remain open:
 
 - Bind ground/material eligibility to environment meaning; the generic presets currently accept
   every supplied ground unless `ground_weights` restricts the catalog.
@@ -29,8 +84,8 @@ transfer; it leaves the following priorities open:
   without making washed-out targets the routine outcome.
 - Review outdoor shadows and reflections with varied framing; walls may be outside top-down views,
   and sampled casters need not cast visible shadows on the target.
-- Add reviewed weighted mixtures and conditional relationships only after the component presets
-  are useful. Atmosphere and wear still come from template treatments, not preset-level distributions.
+- Review weighted mixtures and conditional relationships against useful component presets; the
+  candidate coordinates member atmosphere and sampled material/wear states, without calibration.
 
 Continue to retain compact decisions and selected evidence through the study index, rather than
 promoting one-off diagnostic fixture scripts into defaults. Independent real-data/model evaluation,
@@ -77,10 +132,6 @@ deliveries; the follow-ups above repair acceptance gaps rather than rewriting th
 - [x] [#6](https://github.com/edra-unb-fga/dataset_generator_m1/issues/6): continuously sample the coordinator, workers, and descendants with bounded auditable telemetry and an explicit opt-out.
 - [ ] [#29](https://github.com/edra-unb-fga/dataset_generator_m1/issues/29): improve landing requested-count fulfillment using complete placement evidence without silent policy drift.
 - [ ] [#27](https://github.com/edra-unb-fga/dataset_generator_m1/issues/27): calibrate background QA warnings and hard failures after complete placement diagnostics.
-- [ ] [#28](https://github.com/edra-unb-fga/dataset_generator_m1/issues/28): establish reviewed benchmark baselines by hardware class using hardened continuous process-tree evidence; no universal timing budget exists yet.
-  The portable [execution tuning workflow](EXECUTION_TUNING.md) now generates capacity candidates and
-  repeated-evidence local overrides; the [3–6 worker study](experiments/execution-tuning-v1/README.md)
-  supplies one-host evidence. Additional hardware classes remain required.
 
 The bounded [background performance round](PERFORMANCE_ROUND_TWO.md) removes redundant work with
 exact-output production evidence and unchanged defaults. Its [local report](experiments/background-performance-v1/README.md)
@@ -89,6 +140,7 @@ decision; preserve deterministic commits, bounded memory, stop/resume and any ex
 
 ## Later
 
+- [ ] [#28](https://github.com/edra-unb-fga/dataset_generator_m1/issues/28): establish reviewed benchmark baselines by hardware class using continuous process-tree evidence. The [execution tuning workflow](EXECUTION_TUNING.md) and [3–6 worker study](experiments/execution-tuning-v1/README.md) provide one-host evidence. Broader baselines require additional hardware classes.
 - [ ] [#31](https://github.com/edra-unb-fga/dataset_generator_m1/issues/31): implement reviewed typed nested placement without changing landing/manometro controls.
 - [ ] Promote bounded decoded-asset caching only under measured representative reuse; synthesized-background caching remains experimental.
 - [ ] Add COCO/RLE export only when real mask topology evidence justifies the additional format.

@@ -1,6 +1,9 @@
 import json
 from pathlib import Path
 
+import pytest
+import yaml
+
 from dataset_generator_m1.cli import main
 from dataset_generator_m1.catalog import list_profiles, promote_inline_stack
 from dataset_generator_m1.config import load_yaml_strict
@@ -16,29 +19,55 @@ from dataset_generator_m1.configurator import (
 from dataset_generator_m1.filters import SUPPORTED_TRANSFORMS
 
 
-def test_noninteractive_configure_saves_realistic_heavy_composer(tmp_path: Path, capsys) -> None:
-    destination = tmp_path / "landing.yaml"
+@pytest.mark.parametrize(
+    ("family", "explicit", "appearance", "scene"),
+    [
+        ("landing", None, "coherent-balanced-scaled", "coherent-varied"),
+        ("landing-pad", None, "coherent-balanced-scaled", "coherent-varied"),
+        ("manometro", None, "realistic-heavy", "standard"),
+        ("landing", "realistic-heavy", "realistic-heavy", "standard"),
+        ("landing-pad", "current-fast", "current-fast", "standard"),
+    ],
+)
+def test_noninteractive_configure_resolves_scene_and_appearance(
+    tmp_path: Path, capsys, family: str, explicit: str | None, appearance: str, scene: str,
+) -> None:
+    destination = tmp_path / f"{family}.yaml"
+    selection = ["--appearance", f"builtin:appearance/{explicit}"] if explicit else []
 
     exit_code = main(
         [
             "configure",
             "--family",
-            "landing",
+            family,
             "--output",
             str(destination),
             "--run-output-dir",
             str(tmp_path / "pool"),
             "--output-format",
             "json",
+            *selection,
         ]
     )
 
     payload = json.loads(capsys.readouterr().out)
     resolved = load_profile(destination)
     assert exit_code == 0
-    assert payload["appearance"] == "builtin:appearance/realistic-heavy"
+    assert payload["appearance"] == f"builtin:appearance/{appearance}"
     assert resolved.profile.execution.workers == 1
-    assert resolved.reference_graph["appearance"]["preset"]["reference"] == "builtin:appearance/realistic-heavy"
+    assert resolved.reference_graph["appearance"]["preset"]["reference"] == f"builtin:appearance/{appearance}"
+    assert resolved.reference_graph["scene"]["reference"] == f"builtin:scene/{scene}"
+
+
+def test_loading_saved_composer_without_appearance_keeps_legacy_selection(tmp_path: Path) -> None:
+    document = default_composer("landing", appearance="builtin:appearance/realistic-heavy")
+    document.pop("appearance")
+    destination = tmp_path / "legacy.yaml"
+    destination.write_text(yaml.safe_dump(document), encoding="utf-8")
+
+    graph = load_profile(destination).reference_graph
+    assert graph["appearance"]["preset"]["reference"] == "builtin:appearance/realistic-heavy"
+    assert graph["scene"]["reference"] == "builtin:scene/standard"
 
 
 def test_cockpit_inline_values_are_strict_and_resolved(tmp_path: Path) -> None:

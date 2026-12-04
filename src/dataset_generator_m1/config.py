@@ -199,6 +199,23 @@ def _merge_inline(base: dict[str, Any], inline: dict[str, Any]) -> dict[str, Any
     return result
 
 
+def resolve_family_name(reference: str, composer_path: str | Path) -> str:
+    """Resolve a family reference without relying on its spelling or location."""
+    value, _, _, _ = _load_bundle(reference, Path(composer_path).resolve(), 'family')
+    name = value.get('family')
+    if not isinstance(name, str) or not name:
+        raise ValueError('Family profile does not define a family name')
+    return name
+
+
+def dump_inline_lighting(lighting) -> dict[str, Any]:
+    """Keep explicit shade choices before merging or saving a composer."""
+    return lighting.model_dump(
+        mode="json", exclude_none=True, exclude_unset=True,
+        context={"preserve_inline_shade": True},
+    )
+
+
 def load_profile(
     path: str | Path,
     overrides: dict[str, Any] | None = None,
@@ -234,14 +251,11 @@ def load_profile(
         if inline_model is not None:
             # A disabled shade is a meaningful override until after profile merge.
             # Canonical profile serialization still omits disabled shade by default.
-            inline = inline_model.model_dump(mode="json", exclude_none=True,
-                context={"preserve_disabled_shade": True})
+            inline = inline_model.model_dump(mode="json", exclude_none=True)
             if subject == "scene" and inline_model.lighting is not None:
                 # Nested lighting models carry defaults for validation; those are
                 # not overrides unless explicitly provided by the composer.
-                inline["lighting"] = inline_model.lighting.model_dump(
-                    mode="json", exclude_none=True, exclude_unset=True,
-                    context={"preserve_disabled_shade": True})
+                inline["lighting"] = dump_inline_lighting(inline_model.lighting)
             value = _merge_inline(value, inline)
             node["inline"] = inline
         resolved_values[subject] = value["family"] if subject == "family" else value

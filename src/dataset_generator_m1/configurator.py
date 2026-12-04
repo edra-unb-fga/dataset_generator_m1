@@ -13,7 +13,7 @@ from rich.prompt import Prompt
 from rich.table import Table
 
 from .catalog import list_profiles, show_profile
-from .config import load_profile, load_yaml_strict, _resolve_reference
+from .config import dump_inline_lighting, load_profile, load_yaml_strict, _resolve_reference
 from .filters import SUPPORTED_TRANSFORMS, validate_transform_specs
 from .execution import format_execution_plan, resolve_worker_count
 from .families import family_names
@@ -21,18 +21,24 @@ from .models import GenerationComposer, TransformSpec
 from .preflight import PreflightRequest, run_preflight, format_runtime
 
 
+BASELINE_APPEARANCE = "builtin:appearance/realistic-heavy"
+NEW_COMPOSER_PROFILES = {
+    "landing": ("builtin:scene/coherent-varied", "builtin:appearance/coherent-balanced-scaled"),
+    "landing-pad": ("builtin:scene/coherent-varied", "builtin:appearance/coherent-balanced-scaled"),
+}
+
+
 def appearance_references(composer: str | Path | None = None) -> tuple[str, ...]:
     references = {item["id"] for item in list_profiles(composer)["profiles"] if item["subject"] == "appearance"}
-    default = "builtin:appearance/realistic-heavy"
-    return (default, *sorted(references - {default}))
-
-
-APPEARANCE_IDS = appearance_references()
+    return (BASELINE_APPEARANCE, *sorted(references - {BASELINE_APPEARANCE}))
 
 
 def _composer_payload(document: dict[str, Any] | GenerationComposer) -> dict[str, Any]:
     model = document if isinstance(document, GenerationComposer) else GenerationComposer.model_validate(document)
     payload = model.model_dump(mode="json", exclude_none=True)
+    scene = model.inline.scene
+    if scene is not None and scene.lighting is not None:
+        payload["inline"]["scene"]["lighting"] = dump_inline_lighting(scene.lighting)
     appearance = payload["appearance"]
     for key in ("background", "foreground", "final"):
         if not appearance.get(key):
@@ -63,9 +69,12 @@ def effect_catalog() -> dict[str, Any]:
     return payload
 
 
-def default_composer(family: str, *, appearance: str = APPEARANCE_IDS[0]) -> dict[str, Any]:
+def default_composer(family: str, *, appearance: str | None = None) -> dict[str, Any]:
     if family not in family_names():
         raise ValueError(f"Unknown family {family}; available: {', '.join(family_names())}")
+    scene = "builtin:scene/standard"
+    if appearance is None:
+        scene, appearance = NEW_COMPOSER_PROFILES.get(family, (scene, BASELINE_APPEARANCE))
     raw = {
         "schema_version": 2,
         "family": f"builtin:family/{family}",
@@ -73,7 +82,7 @@ def default_composer(family: str, *, appearance: str = APPEARANCE_IDS[0]) -> dic
         "assets": f"builtin:assets/{family}",
         "output": "builtin:output/standard",
         "sampling": f"builtin:sampling/{family}-standard",
-        "scene": "builtin:scene/standard",
+        "scene": scene,
         "background_recipes": "builtin:background_recipes/standard",
         "background_mixing": "builtin:background_mixing/standard",
         "appearance": {"preset": appearance},
@@ -242,7 +251,7 @@ def configure_interactive(
     family: str,
     destination: str | Path,
     output_dir: str | Path,
-    appearance: str = APPEARANCE_IDS[0],
+    appearance: str | None = None,
     console: Console | None = None,
     ask: Callable[..., str] = Prompt.ask,
 ) -> dict[str, Any]:
@@ -334,7 +343,7 @@ def configure_interactive(
 
 
 def configure_noninteractive(
-    *, family: str, destination: str | Path, output_dir: str | Path, appearance: str = APPEARANCE_IDS[0]
+    *, family: str, destination: str | Path, output_dir: str | Path, appearance: str | None = None
 ) -> dict[str, Any]:
     path = save_composer(default_composer(family, appearance=appearance), destination)
     return configuration_summary(path, output_dir)

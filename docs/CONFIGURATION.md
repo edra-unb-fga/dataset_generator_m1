@@ -56,7 +56,13 @@ current warnings, an evidence-backed ETA range, and the suggested preflight comm
 - build an inline background, foreground, or final effect stack;
 - read the file-backed description for every selectable effect.
 
-`realistic-heavy` is the standard default. `current-fast` is the explicit performance-oriented alternative.
+New landing and landing-pad composers start with `coherent-varied` scene and
+`coherent-balanced-scaled` appearance. New manometro composers start with
+`standard` scene and `realistic-heavy` appearance. Supplying `--appearance` at
+creation selects that appearance with the `standard` scene. Saved composers
+are resolved as written, including the legacy `realistic-heavy` fallback when
+appearance is omitted. See [coherent profiles](SURFACE_RENDERING.md) for the
+available pairs. `current-fast` is the explicit performance-oriented alternative.
 Legacy, RandomFog-heavy, no-appearance, and stress profiles remain selectable. Slow valid choices are warned,
 not removed.
 
