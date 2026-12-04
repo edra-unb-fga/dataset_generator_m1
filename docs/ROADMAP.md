@@ -12,16 +12,17 @@ evidence and multi-hardware baselines are open; synthetic screens do not establi
 
 ### Coherent-profile review and default decisions
 
-The closing review delivered resolution-scaled balanced 2D candidates in draft PR #89 using a
+The closing review delivered resolution-scaled balanced 2D profiles in PR #89 using a
 640-pixel reference and the shorter output dimension. These are provisional
 engineering settings, not calibrated motion blur. The broader 2D background
-screen and a targeted 640/1280 comparison inform the family reviews; each
-default remains subject to its own approval. The two 3D mixtures are reviewed
-separately, and their different natural draws do not establish artifact rates.
+screen and a targeted 640/1280 comparison informed approval of the coordinated
+pair for new landing-pad and landing composers. The manometro scaled profile
+remains opt-in. The 3D choice remains pending, and the two mixtures' different
+natural draws do not establish artifact rates.
 The [closing evidence](experiments/coherent-scene-studies-v1/2026-11-06-scaled-closing.md)
 records the one landing target that crossed the visibility threshold between
-640px and 1280px. It is a diagnostic for #29. Issues #85, #86 and #87 remain
-active through consolidation and review, with separate approval for each default.
+640px and 1280px. It is a diagnostic for #29. Consolidation is delivered in #89
+for #85. The remaining per-family and 3D decisions are tracked in #86 and #87.
 
 The follow-up profile and resource-boundary review is recorded in
 [organization and behavior boundaries](reviews/2026-11-05-organization-and-boundaries.md).
@@ -53,8 +54,8 @@ must also settle lifecycle, scheduling, failures, resume, resource accounting, p
 and hardware-independent configuration. Maintain a useful standalone BlenderProc path until those
 contracts are proven.
 
-After the current round, requested-count fulfillment #29 and background-QA calibration #27 are useful
-separate reliability work. Hardware-class baselines #28, nested placement #31, real-reference and
+Requested-count fulfillment #29 is the next reliability study. Background-QA calibration #27 remains
+separate. Hardware-class baselines #28, nested placement #31, real-reference and
 detector comparisons #59/#61/#64, and remaining lighting/material and occlusion work #62/#63 retain
 their separate acceptance criteria. More 2D performance work should begin with paired bottleneck and
 memory measurements: candidate opportunities include asset reuse, measured background synthesis cost,

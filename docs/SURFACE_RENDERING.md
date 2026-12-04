@@ -2,9 +2,11 @@
 
 ## Coherent profile choices for review
 
-These profiles are opt-in, uncalibrated candidates; no family default is changed.
-Select the scene and appearance independently, and inspect the fully resolved
-composer because explicit inline overrides remain in force.
+New landing and landing-pad composers created without an explicit appearance
+use the scaled balanced pair below. New manometro composers still use
+`standard` with `realistic-heavy`; its scaled profile is opt-in. All of these
+effects are uncalibrated. Scene and appearance can be selected independently,
+and explicit inline overrides remain in force.
 
 | Choice | Scene profile | Appearance profile | Purpose |
 | --- | --- | --- | --- |
@@ -23,7 +25,7 @@ to resolution, camera motion or exposure. The severe setting intentionally can
 obscure small markings. Actual realized frequencies vary with seed and sample size.
 Old explicit profiles and composers that omit appearance retain their prior behavior.
 
-The scaled nominees set `reference_size: 640` on `WeightedMotionBlur`. The chosen
+The scaled profiles set `reference_size: 640` on `WeightedMotionBlur`. The chosen
 kernel scales with the shorter output dimension; the nearest odd size is chosen,
 with ties rounded upward. At 1280×1280, configured 3/7/15 become 7/15/31 pixels.
 The effective size is bounded by 255 and the shorter image dimension; size one is

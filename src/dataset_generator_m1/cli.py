@@ -13,7 +13,7 @@ from rich.prompt import Confirm
 
 from .config import load_profile
 from .catalog import list_profiles, promote_inline_stack, resolved_contract, show_profile
-from .configurator import APPEARANCE_IDS, configure_interactive, configure_noninteractive
+from .configurator import configure_interactive, configure_noninteractive
 from .augmentation_study import AugmentationStudyRequest, run_augmentation_study
 from .exporter import ExportOptions, export_pools, parse_splits
 from .execution import format_execution_plan, resolve_worker_count
@@ -120,7 +120,7 @@ def build_parser() -> argparse.ArgumentParser:
     configure.add_argument("--family", choices=family_names(), required=True)
     configure.add_argument("--output", required=True, help="Composer YAML to create or replace")
     configure.add_argument("--run-output-dir", help="Output directory used for the cockpit preflight estimate")
-    configure.add_argument("--appearance", default=APPEARANCE_IDS[0], help="Built-in/workspace profile ID or YAML path")
+    configure.add_argument("--appearance", help="Built-in/workspace profile ID or YAML path (defaults by family)")
     _common(configure)
 
     resolve = commands.add_parser("resolve", help="Print the immutable contract resolved from a composer")

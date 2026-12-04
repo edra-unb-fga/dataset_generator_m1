@@ -68,8 +68,9 @@ Create a versionable composer with the guided Rich cockpit:
 uv run python -m dataset_generator_m1 configure --family landing --output configs/local/my-landing.yaml
 ```
 
-The cockpit starts from `realistic-heavy`, shows warnings and an ETA range, and supports reviewed profile
-choices plus a stage-by-stage advanced effect builder. See [docs/CONFIGURATION.md](docs/CONFIGURATION.md).
+The cockpit starts new landing and landing-pad composers with the scaled balanced appearance and
+coherent scene. It shows the selected profiles, warnings and an ETA range, and supports a stage-by-stage
+effect builder. See [docs/CONFIGURATION.md](docs/CONFIGURATION.md).
 
 Review warnings, disk use, and an environment-local ETA before generation:
 
@@ -131,7 +132,7 @@ uv run python -m dataset_generator_m1 experiment augmentations --config examples
 uv run python -m dataset_generator_m1 generate --config examples/configs/landing_minimal.yaml --num-images 20 --output-dir outputs/landing-realistic-heavy
 ```
 
-`realistic-heavy` is the shipped default. To use `current-fast`, copy a composer and change
+`landing_minimal.yaml` explicitly selects `realistic-heavy`. To use `current-fast`, copy a composer and change
 `appearance.preset` to `builtin:appearance/current-fast`; the choice remains visible and versionable.
 
 The experimental `camera-minimal` and `camera-balanced` presets offer restrained final-image camera

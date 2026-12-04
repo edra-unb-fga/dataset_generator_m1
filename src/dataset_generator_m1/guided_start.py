@@ -21,7 +21,6 @@ from rich.table import Table
 from .catalog import list_profiles, resolved_contract, show_profile
 from .config import load_profile, load_yaml_strict, resolve_family_name
 from .configurator import (
-    APPEARANCE_IDS,
     appearance_references,
     add_inline_effect,
     copy_composer,
@@ -248,6 +247,7 @@ def _essentials_panel(config: Path, output_dir: Path) -> Panel:
         f"Family: [bold]{profile.family}[/bold]\n"
         f"Images: {profile.run.num_images}\n"
         f"Appearance: {_appearance_id(resolved)}\n"
+        f"Scene: {resolved.reference_graph['scene']['reference']}\n"
         f"Dimensions: {profile.output.image_size[0]} × {profile.output.image_size[1]}\n"
         f"Workers: {resolve_worker_count(None, resolved)}\n"
         f"Destination: {output_dir}\n"

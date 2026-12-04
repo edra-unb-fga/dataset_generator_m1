@@ -138,7 +138,7 @@ def test_missing_receipt_is_rejected_only_when_acknowledgements_are_required(tmp
 
 def test_inline_random_fog_requires_cost_acknowledgement(tmp_path: Path) -> None:
     composer = add_inline_effect(
-        default_composer("landing"),
+        default_composer("landing", appearance="builtin:appearance/realistic-heavy"),
         stage="final",
         effect_type="RandomFog",
         effect_id="custom-patch-fog",
