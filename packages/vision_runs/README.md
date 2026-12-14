@@ -14,7 +14,7 @@ The lock covers replay. Install the recipe's Ultralytics version separately in t
   Run trusted recipes and weights only. Distributed training and automatic resume are out of scope.
 
 A v1 snapshot binds task, ordered class names and IDs to image hashes, split and group.
-Use the recording or augmentation family for the group. Training expects images/SPLIT/ID.jpg
+Use the recording or augmentation family for the group. Training expects exactly one images/SPLIT/ID.jpg or images/SPLIT/ID.png
 and labels/SPLIT/ID.txt under ROOT, snapshot.json, and positive or negative truth states.
 Train and validation omit review and test rows. A v1 prediction receipt includes each ID once.
 Coordinates are normalized in original image space. Use XYXY for detect or four cyclic corners
@@ -39,3 +39,13 @@ Use regular staged image and label files. Symlinks below the dataset root are re
 so the trainer sees the same label siblings that were verified. Set one explicit
 device (CPU by default). The adapter owns the model, data, output name and fresh run.
 Omit resume and other path overrides from recipe arguments.
+
+Training rejects repeated content in train and validation, including within a
+split. Replay allows repeats inside one split for historical receipts. Use
+`cpu`, `mps`, a nonnegative GPU index or `cuda:N` for a single device.
+The training status includes hashes of the installed package sources and, for
+a source checkout, the replay lock, Git revision and package patch digest when
+available. The selected epoch is one-based and follows the Ultralytics best
+fitness save event. A missing event leaves the epoch null. Failed attempts
+after input validation retain a traceback. Keep status files private because
+they can contain paths. Archive the ML environment and billing record separately.

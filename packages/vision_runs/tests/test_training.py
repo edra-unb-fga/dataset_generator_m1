@@ -61,6 +61,9 @@ class Training(unittest.TestCase):
     def test_rejects_recipe_overrides_before_writing(self):
         for args in [
             {"device": "0,1"},
+            {"device": ""},
+            {"device": True},
+            {"device": -1},
             {"device": [0, 1]},
             {"resume": True},
             {"data": "other.yaml"},
@@ -71,10 +74,41 @@ class Training(unittest.TestCase):
                 self.run_recipe(args)
             self.assertFalse(self.out.exists())
 
+    def test_png_and_ambiguous_stem(self):
+        image = self.root / "images/train/train.jpg"
+        png = image.rename(image.with_suffix(".png"))
+        self.assertEqual(verify(self.root)[1]["train"], [str(png.resolve())])
+        image.write_bytes(b"ambiguous")
+        with self.assertRaisesRegex(ValueError, "exactly one"):
+            verify(self.root)
+
+    def test_training_rejects_duplicate_content(self):
+        path = self.root / "snapshot.json"
+        rows = json.loads(path.read_text())["samples"]
+        rows.append({**rows[0], "id": "z"})
+        path.write_text(json.dumps(snapshot("detect", ["pad"], rows)))
+        with self.assertRaisesRegex(ValueError, "Duplicate"):
+            verify(self.root)
+
+    def test_failure_trace(self):
+        with patch.dict("sys.modules", {"torch": None}), self.assertRaises(ImportError):
+            self.run_recipe({})
+        status = json.loads((self.out / "status.json").read_text())
+        self.assertEqual(status["status"], "failed")
+        self.assertIn("import torch", status["traceback"])
+
     def test_stub_training(self):
         best = self.out / "fit/weights/best.pt"
 
+        callbacks = {}
+
         def fit(**kwargs):
+            callbacks["on_model_save"](
+                SimpleNamespace(epoch=3, fitness=0.7, best_fitness=0.7)
+            )
+            callbacks["on_model_save"](
+                SimpleNamespace(epoch=4, fitness=0.6, best_fitness=0.7)
+            )
             self.assertEqual(kwargs["device"], 0)
             self.assertEqual(kwargs["data"], str(self.out / "data.yaml"))
             best.parent.mkdir(parents=True)
@@ -83,6 +117,7 @@ class Training(unittest.TestCase):
         model = SimpleNamespace(
             task="detect",
             train=fit,
+            add_callback=callbacks.__setitem__,
             trainer=SimpleNamespace(best=best, args=SimpleNamespace(device=0)),
         )
         modules = {
@@ -97,4 +132,6 @@ class Training(unittest.TestCase):
             self.run_recipe({"device": 0})
         status = json.loads((self.out / "status.json").read_text())
         self.assertEqual(status["status"], "complete")
+        self.assertEqual(status["selected_epoch"], 4)
+        self.assertEqual(status["adapter"], status["source"]["files"]["train.py"])
         self.assertEqual(status["best_sha256"], digest(best))
