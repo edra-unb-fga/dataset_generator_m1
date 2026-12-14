@@ -1,5 +1,7 @@
 # Optional BlenderProc research harness
 
+See the [Lipobag pilot](lipobag-pilot.md) for optional baked 3D assets and oriented boxes.
+
 Run this workflow from a **source checkout**. Blender is not a generator dependency or selectable
 core backend. The wrapper is pinned to BlenderProc 2.8.0 / Blender 4.2.1; actual rendering runs in
 Blender's Python 3.11, separately from the project's Python 3.13/3.14 environment.

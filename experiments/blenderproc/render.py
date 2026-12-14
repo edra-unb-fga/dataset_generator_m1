@@ -219,6 +219,8 @@ def build_scene(study,job,attempt):
     extents=[abs(math.cos(math.radians(o['angle'])))+study['artwork'][o['artwork_index']]['aspect']*abs(math.sin(math.radians(o['angle']))) for o in job['scene']['objects']] or [1.]
     distance=config['width_metres']*float(np.median(extents))*(config['focal_length_mm']/config['sensor_width_mm'])/max(.04,float(np.median(fractions)))*t['camera_distance_scale']
     if job['case']=='closeup' and not job.get('camera_pose'):distance*=.45
+    if 'bag' in job:
+        distance=job['bag']['span']*focal/width*(1+.12*attempt)
     pose=job.get('camera_pose')
     camera_evidence=None
     ground_evidence=None
@@ -259,6 +261,8 @@ def build_scene(study,job,attempt):
                          'deliberate_closeup_distance_scale':.45 if job['case']=='closeup' else None}
     else:
         angle=math.radians(t['view_degrees'])
+        if 'bag' in job and attempt >= 2:
+            angle *= .65**(attempt-1)
         azimuth=math.radians(t['camera_azimuth_degrees'])
         position=np.array([distance*math.sin(angle)*math.sin(azimuth),-distance*math.sin(angle)*math.cos(azimuth),distance*math.cos(angle)])
         rotation=bproc.camera.rotation_from_forward_vec(-position,inplane_rot=math.radians(t['camera_roll_degrees']))
@@ -319,8 +323,11 @@ def build_scene(study,job,attempt):
     rng=np.random.default_rng(job['seed']+attempt*100003)
     for index,planned in enumerate(job['scene']['objects']):
         u,v=planned['center']
+        if 'bag' in job and attempt:
+            # Pull back towards the optical axis on visibility retries.
+            u,v = (.5 + (coord-.5)*(.65**attempt) for coord in (u,v))
         if pose and len(job['scene']['objects'])==1 and job['case']!='clipped':u=v=.5
-        if attempt and not (pose and len(job['scene']['objects'])==1 and job['case']!='clipped'):
+        if attempt and 'bag' not in job and not (pose and len(job['scene']['objects'])==1 and job['case']!='clipped'):
             u+=rng.uniform(-.025,.025);v+=rng.uniform(-.025,.025)
         ray=rotation@np.array([(u*width-K[0,2])/focal,-(v*height-K[1,2])/focal,-1.])
         at=position+ray*((config['thickness_metres']/2-position[2])/ray[2])
@@ -427,7 +434,17 @@ def build_scene(study,job,attempt):
         output=nodes.new('ShaderNodeOutputMaterial');mat.node_tree.links.new(shader.outputs['Volume'],output.inputs['Volume'])
         volume.data.materials.append(mat)
     placement={'requested_count':len(job['scene']['objects']),'retained_count':len(pads),'retained_original_indices':retained_indices,'dropped':dropped,'panel_bottom_z_metres':[float(obj.location.z-config['thickness_metres']/2) for obj in pads], 'ground_plane_z_metres':0.0,'contact_model':'rigid panels; bump changes shading only'}
-    return [obj.name for obj in pads],volume.name if volume else None,mapping,K,distance,caster_records,camera_evidence,ground_evidence,geometry,placement
+    targets=[obj.name for obj in pads]
+    if 'bag' in job:
+        from bag_scene import assemble
+        if 'lamp' in job['bag']:
+            light('bag-area','AREA',job['bag']['lamp'],160,(1,.94,.87),1.2)
+        if job['bag'].get('tile_m'):
+            from bag_scene import tiled_floor
+            tiled_floor(ground, job['bag'])
+        targets, props = assemble(study, job['bag'], pads[0] if pads else None, material)
+        placement.update(targets=targets, props=props, panels=[obj.name for obj in pads])
+    return targets,volume.name if volume else None,mapping,K,distance,caster_records,camera_evidence,ground_evidence,geometry,placement
 
 
 def distorted(value,mapping,size,interpolate):
@@ -464,7 +481,23 @@ def run_job(study,job,root):
         label_started=perf_counter()
         with tempfile.TemporaryDirectory(dir=root) as temporary:
             temp=Path(temporary)
-            visible=segmentation(pads,temp,mapping,config['resolution'])
+            context=placement.get('props',[])+placement.get('panels',[])
+            masks=segmentation(pads+context,temp,mapping,config['resolution'])
+            visible=masks[:len(pads)]
+            if 'bag' in job:
+                placement['context_pixels']={name:int(mask.sum()) for name,mask in zip(context,masks[len(pads):])}
+                from dataset_generator_m1.bag_pilot import context_visible
+                if not context_visible(job['bag'], placement):
+                    attempts.append({'attempt':attempt,'rejection':'missing-context',
+                                     'context_pixels':placement['context_pixels']})
+                    continue
+                if len(visible):
+                    from dataset_generator_m1.bag_pilot import visible_obb
+                    try:
+                        visible_obb(visible[0])
+                    except ValueError:
+                        attempts.append({'attempt':attempt,'rejection':'invalid-bag-obb'})
+                        continue
             full=[];meshes=[o.name for o in bpy.context.scene.objects if o.type=='MESH']
             for pad in pads:
                 hidden={name:bpy.data.objects[name].hide_render for name in meshes}
@@ -495,6 +528,12 @@ def run_job(study,job,root):
             if job['treatment']['noise_std']:
                 rng=np.random.default_rng(job['seed']+991)
                 rgb=np.clip(rgb.astype(float)+rng.normal(0,job['treatment']['noise_std']*255,rgb.shape),0,255).astype(np.uint8)
+            blur = job.get('bag',{}).get('blur')
+            if blur:
+                import cv2 as blur_cv
+                kernel = np.zeros((blur,blur),dtype=np.float32)
+                kernel[blur//2,:] = 1/blur
+                rgb = blur_cv.filter2D(rgb,-1,kernel)
             destination.parent.mkdir(parents=True,exist_ok=True)
             with tempfile.TemporaryDirectory(dir=destination.parent) as staging:
                 staging=Path(staging);encode_started=perf_counter()
