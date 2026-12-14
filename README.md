@@ -13,6 +13,8 @@ analytics, and deterministic process workers.
 The [first-use review](docs/experiments/first-use-review-v1.md) records tested CLI journeys and remaining
 usability gaps. The optional [BlenderProc harness](experiments/blenderproc/README.md) has separate CPU
 and GPU preparation instructions.
+See the [detector workflow](experiments/detectors/README.md) for training, replay and Pi benchmarks,
+and the [Lipobag pilot](experiments/blenderproc/lipobag-pilot.md) for oriented boxes.
 
 Opt-in [planar surface examples](docs/SURFACE_RENDERING.md) add shared illumination, local wear and procedural occlusion.
 [Offline evaluation and reference checks](docs/EVALUATION.md) consume supplied predictions/camera inputs.

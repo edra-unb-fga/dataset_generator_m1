@@ -10,6 +10,29 @@ work, and historical stopped or superseded results. [Scene presets](SCENE_PRESET
 visual context independently of annotation families. Remaining real-image calibration, model-transfer
 evidence and multi-hardware baselines are open; synthetic screens do not establish production readiness.
 
+### Detector delivery through the first field test
+
+Track the optional training and deployment work on [Project 13](https://github.com/orgs/edra-unb-fga/projects/13)
+with the generator. The project's Status describes work underway and Horizon describes
+priority. See the [detector guide](../experiments/detectors/README.md) and
+[development screen](experiments/pi5-v1.md). Check each draft's merge state before
+assuming its commands are on main.
+
+- **Now** — #92 protects recovery and evaluation boundaries. #93 adds optional baked
+  assets and oriented labels. #94 introduces standalone training receipts, and #97
+  covers private recovery. Keep generator installation independent of ML dependencies.
+- **Field readiness** — #95 covers Raspberry Pi timing and #96 covers paired labels
+  under #59. Measure two fresh calls per frame including empty scenes, sustained
+  20 Hz and p99 at most 50 ms over ten minutes. Report every deadline miss and
+  thermal throttling. Hardware availability gates measured claims only. Require
+  on-pad detection and report off-pad results as a diagnostic.
+- **Next** — use the restored inputs for #98 under #64. Compare source mixes with
+  frozen splits and equal training budgets. Use #84 for interoperability and #91
+  for evidence retention. Preserve compatibility with existing workflows.
+- **Later** — use #99 only if device evidence justifies a shared model. Defer a
+  general Colab launcher, broader core restructuring and extraction of the training
+  package into a separate repository until repeated use demonstrates the need.
+
 ### Coherent-profile review and default decisions
 
 The closing review delivered resolution-scaled balanced 2D profiles in PR #89 using a
@@ -38,10 +61,10 @@ the opt-in varied 2D candidates and matched, natural and targeted 3D lighting sc
 single-spot fill and a main-lamp power cap are configurable in the experimental indoor presets.
 The reviewed samples still include pale targets and conspicuous shadows; the revised natural draw
 does not validate fill frequency. Review each family and the 3D mixture separately before any
-default promotion. Compact source and evidence are under draft PR #89; original galleries and
+default promotion. Compact source and evidence are in merged PR #89; original galleries and
 archives remain local-only.
 
-The active follow-up prepares opt-in, reviewable indoor, walled-outdoor and open-scene mixtures
+The merged study prepared opt-in, reviewable indoor, walled-outdoor and open-scene mixtures
 and stronger 2D candidates. Ground eligibility belongs to scene profiles; material/wear and light
 distributions are provisional. A curated 3D default and each 2D family default require individual
 human review before promotion. See the review artifacts and source-revision details for what was
@@ -54,7 +77,7 @@ must also settle lifecycle, scheduling, failures, resume, resource accounting, p
 and hardware-independent configuration. Maintain a useful standalone BlenderProc path until those
 contracts are proven.
 
-Requested-count fulfillment #29 is the next reliability study. Background-QA calibration #27 remains
+Requested-count fulfillment #29 is paused at Next. Retain the paired diagnostic and test for edge bias before changing policy. Background-QA calibration #27 remains
 separate. Hardware-class baselines #28, nested placement #31, real-reference and
 detector comparisons #59/#61/#64, and remaining lighting/material and occlusion work #62/#63 retain
 their separate acceptance criteria. More 2D performance work should begin with paired bottleneck and
