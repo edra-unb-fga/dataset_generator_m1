@@ -34,3 +34,8 @@ directory on disk, a mounted folder or a copy on a Colab worker. Keep the
 mount path, IDs, credentials and all private manifests outside source control.
 
 Install Pillow for the historical importer. The independent example needs only Python.
+
+Use regular staged image and label files. Symlinks below the dataset root are rejected
+so the trainer sees the same label siblings that were verified. Set one explicit
+device (CPU by default). The adapter owns the model, data, output name and fresh run.
+Omit resume and other path overrides from recipe arguments.

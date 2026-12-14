@@ -10,6 +10,7 @@ from . import digest, identity, snapshot
 
 
 def verify(root):
+    root = root.resolve()
     data = json.loads((root / "snapshot.json").read_text())
     if snapshot(data["task"], data["classes"], data["samples"]) != data:
         raise ValueError("Modified snapshot")
@@ -23,11 +24,13 @@ def verify(root):
             raise ValueError("Invalid training row")
         img = root / "images" / split / (stem + ".jpg")
         label = root / "labels" / split / (stem + ".txt")
+        if img.resolve() != img or label.resolve() != label:
+            raise ValueError("Staged images and labels must not use symlinks")
         if digest(img) != s["sha256"] or digest(label) != s["labels_sha256"]:
             raise ValueError("Content mismatch")
         if bool(label.read_bytes().strip()) != (s["truth"] == "positive"):
             raise ValueError("Label state mismatch")
-        files[split].append(str(img.resolve()))
+        files[split].append(str(img))
     if not all(files.values()):
         raise ValueError("Missing training or validation data")
     return data, files
@@ -41,6 +44,24 @@ def train(root, weights, recipe, out):
         or data["dataset_sha256"] != spec["dataset"]
     ):
         raise ValueError("Recipe mismatch")
+    args = spec["args"]
+    reserved = {
+        "resume",
+        "data",
+        "project",
+        "name",
+        "model",
+        "cfg",
+        "save_dir",
+        "task",
+        "mode",
+        "trainer",
+    }
+    if reserved.intersection(args):
+        raise ValueError("Recipe overrides adapter-owned settings")
+    device = args.get("device", "cpu")
+    if not isinstance(device, (str, int)) or "," in str(device) or "[" in str(device):
+        raise ValueError("Training expects a single device")
     out = out.resolve()
     out.mkdir(parents=True, exist_ok=False)
     record = {
@@ -81,7 +102,13 @@ def train(root, weights, recipe, out):
             gpu=torch.cuda.get_device_name() if torch.cuda.is_available() else None,
         )
         write()
-        model.train(data=str(yaml), project=str(out), name="fit", **spec["args"])
+        model.train(
+            data=str(yaml),
+            project=str(out),
+            name="fit",
+            device=device,
+            **{k: v for k, v in args.items() if k != "device"},
+        )
         best = model.trainer.best
         if best.resolve() != out / "fit/weights/best.pt":
             raise ValueError("Unexpected checkpoint")
