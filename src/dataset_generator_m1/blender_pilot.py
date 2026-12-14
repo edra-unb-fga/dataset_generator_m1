@@ -713,7 +713,7 @@ def _run_study(root,blenderproc,blender_install_path,*,job_ids=None):
     renderer=Path(__file__).resolve().parents[2]/'experiments/blenderproc/render.py'
     validate_inputs(study,renderer)
     completed=completed_outputs(root,study)  # Verify checkpoint hashes before asking Blender to skip them.
-    if (root/'coco-export.json').exists():
+    if (root/'coco-export.json').exists() or (root/'obb-export.json').exists():
         selected=set(job_ids or [j['id'] for j in study['jobs']])
         if selected-{j['id'] for j,p,r in completed}:
             raise ValueError('Exported study is frozen; prepare a fresh study before adding scenes')

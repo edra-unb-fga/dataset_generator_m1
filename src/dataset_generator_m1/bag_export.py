@@ -11,7 +11,8 @@ import numpy as np
 from PIL import Image
 
 from .bag_pilot import NEGATIVES, QUOTAS, context_visible, visible_obb
-from .blender_pilot import completed_outputs, load_study
+from .blender_pilot import atomic_json, completed_outputs, digest_file, load_study
+from .ownership import CoordinatorLease
 
 
 def validation_ids(jobs, seed):
@@ -46,6 +47,13 @@ def annotation(path, negative, size):
 
 def export(root, output):
     root, output = Path(root), Path(output)
+    if not root.is_dir():
+        raise FileNotFoundError(root)
+    with CoordinatorLease(root):
+        return _export_locked(root, output)
+
+
+def _export_locked(root, output):
     if output.exists():
         raise FileExistsError(output)
     study = load_study(root)
@@ -90,5 +98,10 @@ def export(root, output):
                 intrinsics=result["intrinsics_K_before_distortion"], context=placement["context_pixels"]))
         (package/"data.yaml").write_text("train: images/train\nval: images/val\nnames: [Lipobag]\n")
         (package/"manifest.json").write_text(json.dumps(manifest, indent=2))
+        # Freeze before publication so a crash cannot leave a mutable published study.
+        atomic_json(root / "obb-export.json", {
+            "study": study["identity"],
+            "manifest_sha256": digest_file(package / "manifest.json"),
+        })
         package.rename(output)
     return counts

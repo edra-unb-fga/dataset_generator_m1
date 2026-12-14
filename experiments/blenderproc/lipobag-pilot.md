@@ -27,6 +27,9 @@ the 40-pixel minimum. Each new job records `prop_min_pixels`. Older jobs without
 this field retain the 40-pixel requirement. Inspect `context_pixels` in rejected
 attempts to distinguish an off-camera prop from one just below the minimum.
 A rejected job prevents export of the batch.
+Export takes the render coordinator lock and freezes the complete study in
+`obb-export.json` before publishing. If publication is interrupted, retry export
+to a fresh directory. Adding or replacing scenes requires a new study.
 
 Each positive label contains class 0 and four normalized corners around the visible
 mask pixel cells. The rectangle has no heading. Negative text files are empty.

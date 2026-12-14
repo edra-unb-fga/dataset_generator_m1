@@ -132,3 +132,28 @@ def test_prop_visibility_scales_without_relaxing_pad_or_legacy_checks(size, mini
     assert not context_visible(spec, placement)
     del pixels["cord"]
     assert not context_visible(spec, placement)
+
+
+def test_obb_export_requires_lease_and_incomplete_study_stays_open(tmp_path, monkeypatch):
+    from dataset_generator_m1 import bag_export
+    from dataset_generator_m1.ownership import CoordinatorLease
+
+    out = tmp_path / "obb"
+    with CoordinatorLease(tmp_path), pytest.raises(RuntimeError, match="active coordinator"):
+        bag_export.export(tmp_path, out)
+    monkeypatch.setattr(bag_export, "load_study", lambda root: {"contract": {"bag_library": {}}, "jobs": []})
+    with pytest.raises(ValueError, match="Incomplete accepted mix"):
+        bag_export.export(tmp_path, out)
+    assert not out.exists()
+    assert not (tmp_path / "obb-export.json").exists()
+
+
+def test_obb_export_freezes_missing_jobs(tmp_path, monkeypatch):
+    from dataset_generator_m1 import blender_pilot as pilot
+
+    study = {"jobs": [{"id": "missing"}]}
+    monkeypatch.setattr(pilot, "load_study", lambda root: study)
+    monkeypatch.setattr(pilot, "validate_inputs", lambda *args: None)
+    (tmp_path / "obb-export.json").write_text("{}")
+    with pytest.raises(ValueError, match="frozen"):
+        pilot.run_study(tmp_path, None, None)
