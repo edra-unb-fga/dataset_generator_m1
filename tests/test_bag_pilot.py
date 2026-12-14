@@ -112,3 +112,23 @@ def test_expanded_recipe_is_reproducible():
     assert any(job["bag"].get("lamp") for job in jobs)
     assert any(job["treatment"]["view_degrees"] > 49 for job in jobs)
     assert {job["bag"]["blur"] for job in jobs} == {0, 3, 5}
+
+
+@pytest.mark.parametrize("size,minimum", [((256, 256), 10), ((256, 512), 20), ((512, 512), 40), ((640, 640), 40)])
+def test_prop_visibility_scales_without_relaxing_pad_or_legacy_checks(size, minimum):
+    from dataset_generator_m1.bag_pilot import context_visible
+
+    jobs = [dict(id=str(i), treatment={}) for i in range(100)]
+    plan_jobs(jobs, 121226, ["plain"], "dummy", resolution=size)
+    spec = jobs[0]["bag"]
+    assert spec["prop_min_pixels"] == minimum
+    pixels = {"pad": 40, "cord": minimum}
+    placement = dict(props=["cord"], panels=["pad"], context_pixels=pixels)
+    assert context_visible(spec, placement)
+    assert context_visible({}, placement) == (minimum == 40)
+    pixels["pad"] = 39
+    assert not context_visible(spec, placement)
+    pixels.update(pad=40, cord=minimum-1)
+    assert not context_visible(spec, placement)
+    del pixels["cord"]
+    assert not context_visible(spec, placement)

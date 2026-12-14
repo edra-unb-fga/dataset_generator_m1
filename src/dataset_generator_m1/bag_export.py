@@ -10,7 +10,7 @@ import cv2
 import numpy as np
 from PIL import Image
 
-from .bag_pilot import NEGATIVES, QUOTAS, visible_obb
+from .bag_pilot import NEGATIVES, QUOTAS, context_visible, visible_obb
 from .blender_pilot import completed_outputs, load_study
 
 
@@ -70,7 +70,7 @@ def export(root, output):
             placement = result["placement_diagnostics"]
             if len(placement["targets"]) != int(not negative) or len(placement["panels"]) != int(spec["kind"]!="bare"):
                 raise ValueError("Wrong number of targets or pads")
-            if len(placement["props"]) != len(spec["props"]) or min(placement["context_pixels"].values())<40:
+            if len(placement["props"]) != len(spec["props"]) or not context_visible(spec, placement):
                 raise ValueError("Missing scene context")
             split = "val" if job["id"] in validation else "train"
             name = job["id"]

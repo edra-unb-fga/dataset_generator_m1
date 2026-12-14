@@ -67,7 +67,16 @@ def set_distractors(job, seed, policy, expanded):
                                   scale=layout.uniform(.82,1.05), tone=layout.uniform(.55,1.15)))
 
 
-def plan_jobs(jobs, seed, names, artwork_sha, policy=None, expanded=False):
+def context_visible(spec, placement):
+    """Require every planned prop and pad to have measured visible support."""
+    pixels = placement["context_pixels"]
+    props, panels = placement["props"], placement["panels"]
+    return (len(pixels) == len(props) + len(panels)
+            and all(pixels.get(name, 0) >= spec.get("prop_min_pixels", 40) for name in props)
+            and all(pixels.get(name, 0) >= 40 for name in panels))
+
+
+def plan_jobs(jobs, seed, names, artwork_sha, policy=None, expanded=False, *, resolution=(512, 512)):
     if len(jobs) != sum(QUOTAS.values()) or not names:
         raise ValueError("Expected 100 ordinary jobs and a non-empty baked library")
     choices = list(Counter(QUOTAS).elements())
@@ -101,6 +110,7 @@ def plan_jobs(jobs, seed, names, artwork_sha, policy=None, expanded=False):
             for row, prop in enumerate(rng.sample(["phone", "pack", "cord", "case", "remote"], rng.randint(1, 3))):
                 spec["props"].append(dict(kind=prop, center=[side*offset, -.24+.24*row+rng.uniform(-.02,.02)],
                                           yaw=rng.uniform(-180, 180)))
+        spec["prop_min_pixels"] = min(40, math.ceil(40 * math.prod(resolution) / 512**2))
         job.update(bag=spec, benchmark=False, reference_scene_index=None, casters=[],
                    scene=dict(objects=[] if kind == "bare" else [panel], negative=negative))
         job["treatment"].update(view_degrees=rng.uniform(2, 49),

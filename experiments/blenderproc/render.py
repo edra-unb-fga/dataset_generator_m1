@@ -486,8 +486,10 @@ def run_job(study,job,root):
             visible=masks[:len(pads)]
             if 'bag' in job:
                 placement['context_pixels']={name:int(mask.sum()) for name,mask in zip(context,masks[len(pads):])}
-                if any(count<40 for count in placement['context_pixels'].values()):
-                    attempts.append({'attempt':attempt,'rejection':'missing-context'})
+                from dataset_generator_m1.bag_pilot import context_visible
+                if not context_visible(job['bag'], placement):
+                    attempts.append({'attempt':attempt,'rejection':'missing-context',
+                                     'context_pixels':placement['context_pixels']})
                     continue
                 if len(visible):
                     from dataset_generator_m1.bag_pilot import visible_obb

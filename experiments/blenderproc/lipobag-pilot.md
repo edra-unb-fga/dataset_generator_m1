@@ -20,6 +20,14 @@ props on it, 8 empty pads and 2 cluttered scenes without a pad. Only bags are ta
 The face field describes the support face. The phone, cable, pack, zip case and remote are simplified
 stand-ins. Scenes use one pad design, three PBR grounds plus a procedural tiled floor and the open environment preset.
 
+The renderer and exporter both require at least 40 visible pixels per pad.
+At 512×512 each prop also needs 40 pixels. Smaller frame areas scale the prop
+minimum proportionally, rounded up (10 pixels at 256×256). Larger frames retain
+the 40-pixel minimum. Each new job records `prop_min_pixels`. Older jobs without
+this field retain the 40-pixel requirement. Inspect `context_pixels` in rejected
+attempts to distinguish an off-camera prop from one just below the minimum.
+A rejected job prevents export of the batch.
+
 Each positive label contains class 0 and four normalized corners around the visible
 mask pixel cells. The rectangle has no heading. Negative text files are empty.
 NPZ files retain visible and full masks. The manifest records placement, lighting,

@@ -515,7 +515,7 @@ def prepare(config_path,output,*,bag_library=None,bag_policy=None,expanded=False
         for name in ('src/dataset_generator_m1/bag_pilot.py', 'experiments/blenderproc/bag_library.py',
                      'experiments/blenderproc/bag_scene.py'):
             contract['harness_sources'][name] = digest_file(source_root/name)
-        plan_jobs(jobs, config.seed, catalog['variants'], artwork[0]['sha256'], bag_policy, expanded)
+        plan_jobs(jobs, config.seed, catalog['variants'], artwork[0]['sha256'], bag_policy, expanded, resolution=config.resolution)
     # Prepare maps in a disposable directory; publish only after the full contract is sealed.
     with tempfile.TemporaryDirectory() as map_temp:
         from .wear_materials import prepare_wear_maps
