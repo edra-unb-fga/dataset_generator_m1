@@ -38,6 +38,7 @@ class GenerationOptions:
     resume: bool = False
     qa_samples: int | None = None
     invocation: tuple[str, ...] = ()
+    # Deprecated input. Only PreparedGeneration can authorize preflight reuse.
     preflight_result: dict[str, Any] | None = None
     receipt_path: Path | None = None
     prepared: "PreparedGeneration | None" = None
@@ -241,7 +242,7 @@ def generate_pool(resolved: ResolvedProfile, output_dir: str | Path, options: Ge
         observation_path = options.prepared.observation_path
     else:
         workers = resolve_worker_count(options.workers, resolved)
-        preflight = options.preflight_result or run_preflight(
+        preflight = run_preflight(
             PreflightRequest(resolved, Path(output_dir), workers)
         )
         observation_path = DEFAULT_OBSERVATION_PATH

@@ -173,3 +173,13 @@ def test_human_inspection_reports_actual_findings(tmp_path, capsys):
     assert "inspection failed" in output
     assert "MISSING_ARTIFACT" in output
     assert "Required artifact is missing" in output
+
+
+def test_qa_artifacts_follow_resolved_overrides(tmp_path):
+    for count in (0, 1):
+        pool = tmp_path / str(count)
+        assert main(["generate", "--config", "examples/configs/landing_minimal.yaml",
+                     "--output-dir", str(pool), "--workers", "1", "--display", "quiet",
+                     "--set", "run.num_images=1", "--qa-samples", str(1-count),
+                     "--set", f"report.qa_samples={count}"]) == 0
+        assert len(list((pool / "qa").glob("*_segmentation.jpg"))) == count

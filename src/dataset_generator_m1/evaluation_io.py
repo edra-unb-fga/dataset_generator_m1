@@ -206,6 +206,8 @@ def _from_export(root, spec, manifest_root):
     split = spec.get("split")
     if split not in export["splits"]:
         raise ValueError("An existing export split must be selected explicitly")
+    if export["task"] == "detection" and not spec.get("pool_bindings") and spec.get("annotation_semantics", "visible") != "visible":
+        raise ValueError("Unbound detection exports require visible box semantics")
     known_semantics = export.get("mask_semantics")
     if not spec.get("pool_bindings") and export["task"] == "segmentation":
         if known_semantics == "mixed":

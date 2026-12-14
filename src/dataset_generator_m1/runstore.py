@@ -187,18 +187,13 @@ class RunStore:
         run_path = root / "run.json"
         if root.exists() and any(item.name != "coordinator.lock" for item in root.iterdir()) and not resume:
             raise ValueError(f"Output directory is not empty; use --resume: {root}")
+        if root.exists() and not run_path.is_file() and any(item.name != "coordinator.lock" for item in root.iterdir()):
+            raise ValueError("Cannot resume a nonempty pool without run.json")
         root.mkdir(parents=True, exist_ok=True)
-        (root / "images").mkdir(exist_ok=True)
-        (root / "masks").mkdir(exist_ok=True)
-        (root / "qa").mkdir(exist_ok=True)
-        (root / "state" / "samples").mkdir(parents=True, exist_ok=True)
-        (root / "state" / "rejections").mkdir(parents=True, exist_ok=True)
-        for name in ("samples.jsonl", "rejections.jsonl", "metrics.jsonl"):
-            (root / name).touch(exist_ok=True)
         from .renderer_version import RENDERER_SEMANTICS
         if run_path.exists():
             existing = json.loads(run_path.read_text(encoding="utf-8"))
-            if existing.get("schema_version", 1) != 2:
+            if not isinstance(existing, dict) or existing.get("schema_version", 1) != 2:
                 raise ValueError("Pool schema v1 remains auditable/exportable but cannot resume as pool schema v2; generate a new pool")
             if existing.get("renderer_semantics") != RENDERER_SEMANTICS:
                 raise ValueError("Renderer semantics changed; old pools remain inspectable/exportable. Generate a fresh pool.")
@@ -253,6 +248,13 @@ class RunStore:
                     "provenance": provenance,
                 },
             )
+        (root / "images").mkdir(exist_ok=True)
+        (root / "masks").mkdir(exist_ok=True)
+        (root / "qa").mkdir(exist_ok=True)
+        (root / "state" / "samples").mkdir(parents=True, exist_ok=True)
+        (root / "state" / "rejections").mkdir(parents=True, exist_ok=True)
+        for name in ("samples.jsonl", "rejections.jsonl", "metrics.jsonl"):
+            (root / name).touch(exist_ok=True)
         sample_state = _state_records(root / "state" / "samples")
         rejection_state = _state_records(root / "state" / "rejections")
         if sample_state:
