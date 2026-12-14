@@ -34,5 +34,5 @@ where = ["src"]
 dataset_generator_m1 = ["family_profiles/*.yaml", "profiles/builtin/*/*/*", "knowledge/*.json"]
 
 [tool.pytest.ini_options]
-pythonpath = ["src"]
+pythonpath = ["src", "packages/vision_runs/src"]
 testpaths = ["tests", "experiments"]
