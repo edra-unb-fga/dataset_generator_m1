@@ -5,11 +5,12 @@ import shutil
 from pathlib import Path
 
 from detector import Detector
-from screen import predict, run
+from screen import predict, prepare_inputs, run
 from ultralytics import YOLO
 from vision_runs import digest
 
 if __name__ == "__main__":
+    prepare_inputs()
     weights = Path("tune/fit/weights/best.pt")
     status = json.loads(Path("tune/status.json").read_text())
     if status["status"] != "complete" or digest(weights) != status["best_sha256"]:

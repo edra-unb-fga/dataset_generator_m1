@@ -65,3 +65,11 @@ Use that verified kit directly for the initial device trial. Re-export before
 building a new kit. The current packager rejects incomplete legacy records.
 The calibration digest covers the supplied training list. Runtime sampling
 and per-operator precision still require separate verification.
+
+On a separate export worker start in an empty directory with all three trusted
+stage ZIPs. The screen extracts missing input directories and checks the train
+and validation hashes and field frame roster before export. Replace incomplete
+staging directories with a fresh attempt. Keep the original pad.zip and bag.zip
+beside the model records for kit assembly. Each exported model must match the
+checkpoint in its source archive. The kit manifest covers models.json as well
+as the runtime files.

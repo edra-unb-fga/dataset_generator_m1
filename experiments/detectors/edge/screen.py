@@ -5,8 +5,7 @@ import zipfile
 from pathlib import Path
 
 import cv2
-from detector import square_crop
-from ultralytics import YOLO
+from vision_runs.train import verify
 
 
 def predict(model, image, size, origin=(0, 0)):
@@ -26,12 +25,30 @@ def predict(model, image, size, origin=(0, 0)):
     ]
 
 
+def prepare_inputs():
+    """Validate the entire screen before any conversion or inference."""
+    inputs = {}
+    for name in ("pad", "bag", "field"):
+        if not Path(name).exists():
+            with zipfile.ZipFile(name + ".zip") as archive:
+                archive.extractall()
+        if name != "field":
+            _, splits = verify(Path(name))
+            inputs[name] = [Path(f).relative_to(Path.cwd()) for f in splits["val"]]
+    fields = json.loads(Path("field.json").read_text())
+    frames = sorted(Path("field").glob("*.jpg"))
+    if not frames or {p.name for p in frames} != set(fields):
+        raise ValueError("Incomplete field frame coverage")
+    inputs["bag"].extend(frames)
+    Path("results").mkdir(exist_ok=True)
+    return inputs
+
+
 def run(pad, bag, tag):
+    inputs = prepare_inputs()
     for task, model in [("pad", pad), ("bag", bag)]:
         rows = {}
-        paths = sorted(Path(task + "/images/val").glob("*.jpg"))
-        if task == "bag":
-            paths += sorted(Path("field").glob("*.jpg"))
+        paths = inputs[task]
         for path in paths:
             im = cv2.imread(str(path))
             row = {"shape": im.shape[:2], "full": model(im)}
@@ -39,6 +56,8 @@ def run(pad, bag, tag):
                 pads = [p for p in pad(im) if p["score"] > 0.25]
                 row["pads"] = pads
                 if len(pads) == 1:
+                    from detector import square_crop
+
                     for margin in [0.1, 0.2, 0.35]:
                         roi, info = square_crop(im, pads[0]["xyxy"], margin)
                         row[str(margin)] = dict(info, boxes=bag(roi, info["origin"]))
@@ -48,10 +67,9 @@ def run(pad, bag, tag):
 
 
 if __name__ == "__main__":
-    Path("results").mkdir(exist_ok=True)
-    for name in ("pad", "bag", "field"):
-        with zipfile.ZipFile(name + ".zip") as z:
-            z.extractall()
+    from ultralytics import YOLO
+
+    prepare_inputs()
     p, b = YOLO("pad.pt"), YOLO("bag.pt")
     for size in [192, 320, 256, 224, 160, 288, 384]:
         run(

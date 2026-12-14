@@ -8,13 +8,16 @@ from pathlib import Path
 
 import torch
 from detector import Detector
-from screen import run
+from screen import prepare_inputs, run
 from ultralytics import YOLO
 from vision_runs import identity
 from vision_runs.train import verify
 
 
 def export(size, fmt, bits):
+    if (fmt, bits) not in {("litert", 8), ("ncnn", 16), ("ncnn", 32)}:
+        raise ValueError("Unsupported format and precision")
+    prepare_inputs()
     tag = f"{fmt}{bits}_{size}"
     paths = []
     for task in ("pad", "bag"):
@@ -52,7 +55,7 @@ def export(size, fmt, bits):
             "hashes": model.hashes,
             "checkpoint": hashlib.sha256(Path(task + ".pt").read_bytes()).hexdigest(),
         }
-        if fmt == "litert":
+        if bits == 8:
             record["calibration"] = identity(
                 [s for s in dataset["samples"] if s["split"] == "train"]
             )

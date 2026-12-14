@@ -27,6 +27,7 @@ class Edge(unittest.TestCase):
 
 class Kit(unittest.TestCase):
     def test_export_identity(self):
+        import hashlib
         import json
         import tempfile
         import zipfile
@@ -38,6 +39,8 @@ class Kit(unittest.TestCase):
         with tempfile.TemporaryDirectory() as directory:
             root = Path(directory)
             for task, size in [("pad", 256), ("pad", 192), ("bag", 192)]:
+                with zipfile.ZipFile(root / f"{task}.zip", "w") as archive:
+                    archive.writestr(f"{task}.pt", task.encode())
                 samples = [
                     {"id": "a", "group": "one", "sha256": "a" * 64, "split": "train"}
                 ]
@@ -60,6 +63,7 @@ class Kit(unittest.TestCase):
                             "data": "private",
                         },
                         "hashes": hashes,
+                        "checkpoint": hashlib.sha256(task.encode()).hexdigest(),
                         "dataset_sha256": data["dataset_sha256"],
                         "int8_tensors": 1,
                         "calibration": identity(samples),
@@ -69,7 +73,59 @@ class Kit(unittest.TestCase):
             build(root)
             with zipfile.ZipFile(root / "pi5-kit.zip") as z:
                 self.assertIsNone(z.testzip())
+                self.assertIn(
+                    hashlib.sha256(z.read("pi5-kit/models.json")).hexdigest().encode(),
+                    z.read("pi5-kit/SHA256SUMS"),
+                )
+                self.assertEqual(z.getinfo("pi5-kit/models.json").date_time[0], 1980)
+            first = digest(root / "pi5-kit.zip")
+            build(root)
+            self.assertEqual(first, digest(root / "pi5-kit.zip"))
+            record.write_text(json.dumps({**spec, "checkpoint": "0" * 64}))
+            with self.assertRaisesRegex(ValueError, "Checkpoint"):
+                build(root)
             spec["calibration"] = "0" * 64
             record.write_text(json.dumps(spec))
             with self.assertRaisesRegex(ValueError, "Calibration"):
                 build(root)
+
+
+class Screen(unittest.TestCase):
+    def test_fresh_worker_and_missing_field(self):
+        import json
+        import tempfile
+        import zipfile
+        from contextlib import chdir
+        from pathlib import Path
+        from unittest.mock import patch
+
+        from screen import run
+
+        with tempfile.TemporaryDirectory() as directory, chdir(directory):
+            for name in ("pad", "bag", "field"):
+                with zipfile.ZipFile(name + ".zip", "w") as z:
+                    if name == "field":
+                        z.writestr("field.json", '{"sample.jpg":null}')
+                        z.writestr("field/sample.jpg", b"mock")
+                    else:
+                        z.writestr(name + "/images/val/a.jpg", b"mock")
+
+            def verified(root):
+                return {}, {"val": [str(root.resolve() / "images/val/a.jpg")]}
+
+            def empty(image):
+                return []
+
+            with (
+                patch("screen.verify", side_effect=verified),
+                patch("screen.cv2.imread", return_value=np.zeros((16, 16, 3))),
+            ):
+                run(empty, empty, "test")
+                self.assertEqual(
+                    set(json.loads(Path("results/test-bag.json").read_text())),
+                    {"field/sample.jpg", "bag/images/val/a.jpg"},
+                )
+                Path("field/sample.jpg").unlink()
+                with self.assertRaisesRegex(ValueError, "field"):
+                    run(empty, empty, "missing")
+                self.assertFalse(Path("results/missing-pad.json").exists())
