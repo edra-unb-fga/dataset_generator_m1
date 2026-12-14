@@ -1,0 +1,12 @@
+{
+  "checkpoint": "99c961924f0fda879b22032673062c37d540761bc882e4a67161fe3e5c75b5de",
+  "dataset": "758bd2fc49e35d9835cefd563f2dea63ca9d3446b51a7496d5aacacc6c98d3f6",
+  "ultralytics": "8.4.234",
+  "args": {
+    "imgsz": 192, "batch": 128, "epochs": 30, "patience": 8,
+    "optimizer": "AdamW", "lr0": 0.00035, "lrf": 0.08, "cos_lr": true,
+    "warmup_epochs": 1, "mosaic": 0.2, "close_mosaic": 6, "scale": 0.35,
+    "flipud": 0.5, "degrees": 12, "workers": 4, "device": 0, "cache": "ram",
+    "seed": 131226, "amp": true, "plots": false, "verbose": false
+  }
+}
