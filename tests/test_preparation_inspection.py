@@ -219,3 +219,20 @@ def test_inspection_rejects_paths_outside_pool_root(tmp_path: Path) -> None:
     codes = {item["code"] for item in result["findings"]}
     assert "ARTIFACT_OUTSIDE_POOL" in codes
     assert "QA_LINK_OUTSIDE_POOL" in codes
+
+
+def test_preparation_rejects_mutated_receipt_or_stale_profile_hash(tmp_path):
+    import pytest
+
+    resolved = _resolved()
+    pool = tmp_path / "pool"
+    prepared = prepare_generation(PreparationRequest(resolved, pool, workers=1))
+    changed = _resolved(seed=99)
+    assert resolved.contract_hash == changed.contract_hash
+    with pytest.raises(ValueError, match="invalidated"):
+        prepared.require_compatible(changed, pool, 1)
+
+    prepared.preflight["required_acknowledgements"].append("changed")
+    with pytest.raises(ValueError, match="invalidated"):
+        generate_pool(resolved, pool, GenerationOptions(prepared=prepared))
+    assert not (pool / "run.json").exists()

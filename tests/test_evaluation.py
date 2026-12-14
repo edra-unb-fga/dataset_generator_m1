@@ -145,6 +145,11 @@ def test_pool_and_bound_export_adapters_preserve_exact_truth(tmp_path):
     with pytest.raises(ValueError, match="semantics"):
         prepare_dataset(path, tmp_path / "wrong-semantics")
     path.write_text(json.dumps(manifest))
+    export_pools([tmp_path / "pool"], tmp_path / "boxes", ExportOptions(task="detection", splits={"test": 1.0}))
+    path.write_text(json.dumps(dict(unbound, source="boxes")))
+    with pytest.raises(ValueError, match="visible box semantics"):
+        prepare_dataset(path, tmp_path / "wrong-boxes")
+    path.write_text(json.dumps(manifest))
     run = tmp_path / "pool/run.json"
     run.write_text(run.read_text()+" ")
     with pytest.raises(ValueError, match="hash"):

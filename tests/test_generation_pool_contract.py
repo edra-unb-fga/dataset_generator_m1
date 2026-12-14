@@ -327,3 +327,43 @@ def test_resource_sampling_continues_while_coordinator_is_paused(tmp_path: Path,
     records = [json.loads(line) for line in (pool / "metrics.jsonl").read_text().splitlines() if line]
     assert result["status"] == "complete"
     assert any(record.get("run_state") == "paused" for record in records)
+
+
+def test_resume_requires_manifest_before_replay(tmp_path):
+    import pytest
+    pool = tmp_path / "pool"
+    resolved = small_resolved()
+    generate_pool(resolved, pool, GenerationOptions(display="quiet", workers=1))
+    (pool / "run.json").unlink()
+    original = (pool / "samples.jsonl").read_bytes()
+    with pytest.raises(ValueError, match="without run.json"):
+        generate_pool(resolved, pool, GenerationOptions(display="quiet", workers=1, resume=True))
+    assert not (pool / "run.json").exists()
+    assert (pool / "samples.jsonl").read_bytes() == original
+
+
+def test_raw_preflight_cannot_bypass_checks(tmp_path, monkeypatch):
+    import pytest
+    from dataset_generator_m1 import generator
+
+    def block(request):
+        return {"status": "invalid", "validation_errors": ["fresh checks"]}
+
+    monkeypatch.setattr(generator, "run_preflight", block)
+    with pytest.raises(RuntimeError, match="fresh checks"):
+        generate_pool(small_resolved(), tmp_path, GenerationOptions(workers=1, preflight_result={"status": "valid"}))
+
+
+def test_resume_checks_generation_identity_when_cached_hash_is_stale(tmp_path):
+    import pytest
+
+    pool = tmp_path / "pool"
+    resolved = small_resolved()
+    generate_pool(resolved, pool, GenerationOptions(display="quiet", workers=1))
+    run = resolved.profile.run.model_copy(update={"seed": 99})
+    changed = resolved.model_copy(update={"profile": resolved.profile.model_copy(update={"run": run})})
+    assert changed.contract_hash == resolved.contract_hash
+    before = (pool / "samples.jsonl").read_bytes()
+    with pytest.raises(ValueError, match="generation identity"):
+        generate_pool(changed, pool, GenerationOptions(display="quiet", workers=1, resume=True))
+    assert (pool / "samples.jsonl").read_bytes() == before
