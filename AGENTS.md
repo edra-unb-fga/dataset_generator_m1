@@ -6,6 +6,8 @@ Start with the smallest source that matches the task:
 - Executable product contract: `docs/SPEC.md`
 - Code, tests, worktrees, pull requests, and authorized issue/project tracking: `docs/DEVELOPMENT.md`
 - Controlled studies and performance evidence: `docs/EXPERIMENTS.md`
+- Detector training, replay and Pi handoff: `experiments/detectors/README.md`
+- Lipobag asset generation and OBB export: `experiments/blenderproc/lipobag-pilot.md`
 - Future work and explicit deferrals: `docs/ROADMAP.md`
 
 Keep foreground and background geometry on the same homography. Preserve foreground alpha through
