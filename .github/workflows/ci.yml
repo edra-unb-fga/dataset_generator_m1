@@ -33,3 +33,7 @@ jobs:
       - if: matrix.python-version == '3.14'
         run: uv build --quiet
       - run: uv run pytest -q
+      - run: uv lock --check --project packages/vision_runs
+      - run: uv run python -m unittest discover -s packages/vision_runs/tests
+        env:
+          PYTHONPATH: packages/vision_runs/src
