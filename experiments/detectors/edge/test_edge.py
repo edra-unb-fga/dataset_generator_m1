@@ -129,3 +129,58 @@ class Screen(unittest.TestCase):
                 with self.assertRaisesRegex(ValueError, "field"):
                     run(empty, empty, "missing")
                 self.assertFalse(Path("results/missing-pad.json").exists())
+
+
+class ExportEvidence(unittest.TestCase):
+    def test_no_half_precision_request(self):
+        from convert import export
+
+        with self.assertRaisesRegex(ValueError, "precision"):
+            export(192, "ncnn", 16)
+
+    def test_ncnn_record_and_mismatched_precision(self):
+        import json
+        import tempfile
+        from pathlib import Path
+        from types import SimpleNamespace
+        from unittest.mock import Mock, patch
+
+        from convert import save_record
+        from vision_runs import digest
+
+        with tempfile.TemporaryDirectory() as tmp:
+            folder = Path(tmp)
+            binary = folder / "model.bin"
+            weights = folder / "start.pt"
+            weights.write_bytes(b"checkpoint")
+            binary.write_bytes(bytes(4))
+            backend = Mock(return_value=np.zeros((5, 756)))
+            backend.normalized = False
+            backend.files = [folder / "model.param", binary]
+            opt = backend.net.opt
+            opt.use_fp16_packed = opt.use_fp16_storage = opt.use_fp16_arithmetic = False
+            model = SimpleNamespace(
+                backend=backend, size=192, task="pad", conf=0.1, iou=0.7, hashes={}
+            )
+            args = (
+                folder,
+                model,
+                {"format": "ncnn", "quantize": 32},
+                {"dataset_sha256": "a" * 64},
+                weights,
+            )
+            with patch.dict(
+                "sys.modules", {"detector": SimpleNamespace(decode=Mock())}
+            ):
+                save_record(*args)
+                saved = json.loads((folder / "record.json").read_text())
+                self.assertEqual(saved["checkpoint"], digest(weights))
+                self.assertEqual(saved["runtime"]["raw_shape"], [5, 756])
+                self.assertEqual(saved["runtime"]["parity"], "unmeasured")
+                opt.use_fp16_arithmetic = True
+                with self.assertRaisesRegex(ValueError, "FP16"):
+                    save_record(*args)
+                opt.use_fp16_arithmetic = False
+                binary.write_bytes(bytes.fromhex("476b3001"))
+                with self.assertRaisesRegex(ValueError, "FP32"):
+                    save_record(*args)

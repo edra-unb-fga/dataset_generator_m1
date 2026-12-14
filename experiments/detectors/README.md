@@ -37,7 +37,7 @@ and fingerprints. It requires that original checkout. Never publish its raw ZIP 
 
 ```sh
 python screen.py
-python convert.py ncnn-32-192 ncnn-32-224 ncnn-32-256 ncnn-32-320 ncnn-16-192
+python convert.py ncnn-32-192 ncnn-32-224 ncnn-32-256 ncnn-32-320
 python -m vision_runs train pad pad.pt pad192.json tune
 python tuned.py
 ```
@@ -73,3 +73,11 @@ staging directories with a fresh attempt. Keep the original pad.zip and bag.zip
 beside the model records for kit assembly. Each exported model must match the
 checkpoint in its source archive. The kit manifest covers models.json as well
 as the runtime files.
+
+NCNN screening requests FP32 and disables FP16 runtime options. Historical
+ncnn16 files used reduced-precision weight storage. They provide no FP16 speed
+measurement. New exports reject that option. Baseline and tuned records include
+a zero-input raw-head check, installed tool versions, coordinate and suppression
+settings and an explicit unmeasured parity status. The first NCNN weight tag
+and LiteRT INT8 tensor count are sanity checks. Neither certifies precision
+throughout the graph. Compare predictions separately before deployment.
