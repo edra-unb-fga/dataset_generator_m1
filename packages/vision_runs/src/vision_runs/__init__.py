@@ -25,10 +25,13 @@ def require_hash(value):
 def snapshot(task, classes, samples):
     if (
         task not in ("detect", "obb")
+        or not isinstance(classes, (list, tuple))
         or not classes
+        or any(not isinstance(c, str) or not c.strip() for c in classes)
         or len(set(classes)) != len(classes)
     ):
         raise ValueError("Invalid task or class map")
+    samples = list(samples)
     groups = {}
     ids = set()
     for sample in samples:
@@ -48,7 +51,7 @@ def snapshot(task, classes, samples):
     data = {
         "schema_version": 1,
         "task": task,
-        "classes": classes,
+        "classes": list(classes),
         "samples": sorted(samples, key=lambda s: s["id"]),
     }
     return dict(dataset_sha256=identity(data), **data)
@@ -62,6 +65,7 @@ def receipt(dataset, checkpoint, settings, rows):
         raise ValueError("Dataset identity mismatch")
     remaining = {s["id"] for s in dataset["samples"]}
     width = 4 if dataset["task"] == "detect" else 8
+    rows = list(rows)
     for row in rows:
         if row["id"] not in remaining:
             raise ValueError("Duplicate or unexpected prediction")

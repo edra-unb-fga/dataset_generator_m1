@@ -20,6 +20,18 @@ class Runs(unittest.TestCase):
         ]
         self.ds = snapshot("detect", ["target"], [self.b, self.a])
 
+    def test_single_pass_inputs_preserve_coverage(self):
+        dataset = snapshot("detect", ["target"], iter([self.b, self.a]))
+        self.assertEqual(dataset, self.ds)
+        run = receipt(dataset, "c" * 64, {}, reversed(self.rows))
+        self.assertEqual(run["predictions"], self.rows)
+        self.assertEqual(replay(dataset, run)["images"], 2)
+
+    def test_class_map_requires_names(self):
+        for invalid in ("bag", [""], [1], ["bag", "bag"]):
+            with self.assertRaises(ValueError):
+                snapshot("detect", invalid, [self.a])
+
     def test_overlap(self):
         for change in [{"group": "one"}, {"sha256": "a" * 64}, {"id": "a"}]:
             with self.assertRaises(ValueError):
