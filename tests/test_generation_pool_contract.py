@@ -352,3 +352,18 @@ def test_raw_preflight_cannot_bypass_checks(tmp_path, monkeypatch):
     monkeypatch.setattr(generator, "run_preflight", block)
     with pytest.raises(RuntimeError, match="fresh checks"):
         generate_pool(small_resolved(), tmp_path, GenerationOptions(workers=1, preflight_result={"status": "valid"}))
+
+
+def test_resume_checks_generation_identity_when_cached_hash_is_stale(tmp_path):
+    import pytest
+
+    pool = tmp_path / "pool"
+    resolved = small_resolved()
+    generate_pool(resolved, pool, GenerationOptions(display="quiet", workers=1))
+    run = resolved.profile.run.model_copy(update={"seed": 99})
+    changed = resolved.model_copy(update={"profile": resolved.profile.model_copy(update={"run": run})})
+    assert changed.contract_hash == resolved.contract_hash
+    before = (pool / "samples.jsonl").read_bytes()
+    with pytest.raises(ValueError, match="generation identity"):
+        generate_pool(changed, pool, GenerationOptions(display="quiet", workers=1, resume=True))
+    assert (pool / "samples.jsonl").read_bytes() == before

@@ -296,7 +296,9 @@ missing platform support is explicit, not zero usage.
 
 New run manifests distinguish normalized generation identity from execution/software identity and
 exact-file provenance. Equivalent fresh runs can be compared across checkout roots; historical resume
-continues to require strict contract/catalog equality. No cross-machine resume is promised.
+continues to require strict contract/catalog equality. When present, the generation
+identity must also match the effective profile. Prepared runs bind the resolved settings
+and preflight result so editing either invalidates reuse. No cross-machine resume is promised.
 
 ### Experimental drone scenarios and materials
 

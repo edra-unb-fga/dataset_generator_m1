@@ -199,6 +199,8 @@ class RunStore:
                 raise ValueError("Renderer semantics changed; old pools remain inspectable/exportable. Generate a fresh pool.")
             if existing.get("contract_hash") != resolved.contract_hash or existing.get("catalog_fingerprint") != catalog.fingerprint:
                 raise ValueError("Resume contract or asset catalog fingerprint does not match the existing run")
+            if "generation_identity" in existing and existing["generation_identity"] != generation_identity(resolved, catalog):
+                raise ValueError("Resume generation identity does not match the existing run")
         else:
             provenance = {
                 "generator_version": _package_version("dataset-generator-m1") or "0.1.0",

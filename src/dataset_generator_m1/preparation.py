@@ -16,6 +16,22 @@ def _binding_hash(value: Any) -> str:
     return hashlib.sha256(json.dumps(value, sort_keys=True, separators=(",", ":"), default=str).encode()).hexdigest()
 
 
+def _preparation_binding(resolved, output_dir, workers, environment, preflight):
+    # A programmatic model_copy can retain a stale contract_hash. Bind the
+    # effective settings and the actual checks consumed by generate_pool too.
+    return _binding_hash({
+        "contract_hash": resolved.contract_hash,
+        "profile": resolved.profile.model_dump(mode="json"),
+        "family": resolved.family.model_dump(mode="json"),
+        "recipes": resolved.recipes.model_dump(mode="json"),
+        "output_dir": str(Path(output_dir).resolve()),
+        "workers": workers,
+        "environment": environment,
+        "catalog_fingerprint": build_asset_catalog(resolved).fingerprint,
+        "preflight": preflight,
+    })
+
+
 @dataclass(frozen=True)
 class PreparationRequest:
     resolved: ResolvedProfile
@@ -35,17 +51,9 @@ class PreparedGeneration:
     binding_hash: str
 
     def require_compatible(self, resolved: ResolvedProfile, output_dir: str | Path, workers: int) -> None:
-        current = _binding_hash(
-            {
-                "contract_hash": resolved.contract_hash,
-                "output_dir": str(Path(output_dir).resolve()),
-                "workers": workers,
-                "environment": environment_class(),
-                "catalog_fingerprint": build_asset_catalog(resolved).fingerprint,
-            }
-        )
+        current = _preparation_binding(resolved, output_dir, workers, environment_class(), self.preflight)
         if current != self.binding_hash:
-            raise ValueError("Prepared generation was invalidated by a contract, output, worker, or environment change")
+            raise ValueError("Prepared generation was invalidated by a contract, output, worker, environment, or preflight change")
 
 
 def prepare_generation(
@@ -59,15 +67,7 @@ def prepare_generation(
         PreflightRequest(request.resolved, output_dir, request.workers, request.observation_path),
         probe_runner=probe_runner,
     )
-    binding = _binding_hash(
-        {
-            "contract_hash": request.resolved.contract_hash,
-            "output_dir": str(output_dir),
-            "workers": request.workers,
-            "environment": environment,
-            "catalog_fingerprint": build_asset_catalog(request.resolved).fingerprint,
-        }
-    )
+    binding = _preparation_binding(request.resolved, output_dir, request.workers, environment, preflight)
     return PreparedGeneration(
         resolved=request.resolved,
         output_dir=output_dir,
