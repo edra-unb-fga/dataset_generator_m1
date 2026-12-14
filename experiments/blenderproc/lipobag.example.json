@@ -1,0 +1,40 @@
+{
+  "schema_version": 1,
+  "reference_pool": "../../outputs/reference-pad-pool",
+  "artwork": [
+    "../../foregrounds/landing_pad_foregrounds/landing-base.png",
+    "../../foregrounds/landing_pad_foregrounds/takeoff-base.png"
+  ],
+  "grounds": [
+    {
+      "material_file": "../../outputs/blender-assets/Ground068.json"
+    },
+    {
+      "material_file": "../../outputs/blender-assets/Asphalt012.json"
+    },
+    {
+      "material_file": "../../outputs/blender-assets/Concrete034.json"
+    }
+  ],
+  "environments": [
+    "../../outputs/blender-assets/kloofendal_48d_partly_cloudy_puresky.json",
+    "../../outputs/blender-assets/overcast_soil_puresky.json"
+  ],
+  "resolution": [
+    512,
+    512
+  ],
+  "threads": 2,
+  "scenes": 100,
+  "quality_treatments": [],
+  "treatments": [
+    {
+      "id": "base"
+    }
+  ],
+  "seed": 131226,
+  "fast_samples": 8,
+  "execution_profile": "cpu-guarded",
+  "workers": 1,
+  "study_seconds": 720
+}

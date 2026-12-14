@@ -346,7 +346,7 @@ def reference_scenes(pool):
                    'counts':counts,'images':len(rows)}
 
 
-def prepare(config_path,output):
+def prepare(config_path,output,*,bag_library=None,bag_policy=None,expanded=False):
     config=load_config(config_path);output=Path(output).resolve()
     from .asset_licenses import validate_asset_license
     from .blender_execution import load_catalog
@@ -503,6 +503,19 @@ def prepare(config_path,output):
                 radius=settings['distance_m'];height=settings['height_m'];width=settings['width_m']
                 job['casters'].append({'location':[float(radius*np.cos(theta)),float(radius*np.sin(theta)),height/2],
                                        'scale':[width,width,height],'visible_camera':False})
+    if bag_library is not None:
+        from .bag_pilot import plan_jobs
+        catalog = json.loads((bag_library/'catalog.json').read_text())
+        if catalog['library'] != 'lipobags.blend' or catalog['schema_version'] != 1 or artwork[0]['aspect'] != 1:
+            raise ValueError('Requires baked Lipobag v1 and square landing artwork first')
+        if digest_file(bag_library/catalog['library']) != catalog['sha256']:
+            raise ValueError('Baked asset hash mismatch')
+        contract['bag_library'] = {'folder':str(bag_library), 'files':{
+            'catalog.json':digest_file(bag_library/'catalog.json'), 'lipobags.blend':catalog['sha256']}}
+        for name in ('src/dataset_generator_m1/bag_pilot.py', 'experiments/blenderproc/bag_library.py',
+                     'experiments/blenderproc/bag_scene.py'):
+            contract['harness_sources'][name] = digest_file(source_root/name)
+        plan_jobs(jobs, config.seed, catalog['variants'], artwork[0]['sha256'], bag_policy, expanded)
     # Prepare maps in a disposable directory; publish only after the full contract is sealed.
     with tempfile.TemporaryDirectory() as map_temp:
         from .wear_materials import prepare_wear_maps
@@ -614,6 +627,8 @@ def export_coco(root):
 def _export_coco(root):
     export_started=monotonic()
     root=Path(root).resolve();study=load_study(root)
+    if 'bag_library' in study['contract']:
+        raise ValueError('Lipobag masks must use the OBB exporter, not pad categories')
     images=[];annotations={'visible':[],'full':[]};metadata={};next_id=1
     diagnostic_images=[];diagnostic_annotations={'visible':[],'full':[]};diagnostic_metadata={};diagnostic_next_id=1
     for image_id,(job,path,row) in enumerate(completed_outputs(root,study),1):
@@ -666,6 +681,9 @@ def validate_inputs(study,renderer):
     expected=[(Path(__file__),contract['harness_source_sha256']),
               (renderer,contract['renderer_script_sha256'])]
     expected.extend(expected_sources)
+    if 'bag_library' in contract:
+        library = contract['bag_library']
+        expected.extend((Path(library['folder'])/name, sha) for name, sha in library['files'].items())
     expected.extend((item['path'],item['sha256']) for item in study['artwork'])
     for job in study.get('jobs',[]):
         for manifest in job.get('wear_maps',[]):

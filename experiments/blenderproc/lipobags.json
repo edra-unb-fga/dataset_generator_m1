@@ -1,0 +1,14 @@
+{
+  "nominal": {},
+  "compressed": {"flatten": 0.24, "pinch": 0.08, "bend_mm": 2},
+  "pinched": {"flatten": 0.07, "pinch": 0.185, "bend_mm": 4},
+  "left-fold": {"pinch": 0.23, "center": -0.65, "width": 0.29, "slope": 0.12, "bend_mm": -3},
+  "right-fold": {"flatten": 0.04, "pinch": 0.21, "center": 0.68, "width": 0.33, "slope": -0.16, "squeeze": 0.09},
+  "full": {"flatten": -0.045, "belly_mm": 3.8, "bulge_mm": 3.0, "wrinkle_mm": 0.32},
+  "waisted": {"pinch": 0.08, "center": 0, "width": 0.36, "squeeze": 0.21, "bulge_mm": 1.4},
+  "diagonal": {"flatten": 0.09, "pinch": 0.15, "center": -0.21, "width": 0.21, "slope": 0.32, "wrinkle_mm": 1.05},
+  "bowed": {"bend_mm": 9, "pinch": 0.07, "center": -0.12, "width": 0.46, "wrinkle_mm": 0.85},
+  "tapered": {"flatten": 0.14, "taper": -0.18, "bend_mm": -4.5, "bulge_mm": 1.5},
+  "twisted": {"flatten": 0.09, "twist": 0.135, "taper": 0.04, "wrinkle_mm": 0.8},
+  "slouched": {"flatten": 0.18, "pinch": 0.13, "center": 0.41, "width": 0.44, "slope": 0.18, "twist": -0.085, "bend_mm": -7, "squeeze": 0.07}
+}
