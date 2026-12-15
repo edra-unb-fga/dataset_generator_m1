@@ -1,6 +1,7 @@
 import json
 from pathlib import Path
 
+from PIL import Image
 import pytest
 
 from dataset_generator_m1.assets import build_asset_catalog
@@ -10,6 +11,7 @@ from dataset_generator_m1.configurator import save_composer
 from dataset_generator_m1.generator import generate_pool, GenerationOptions
 from dataset_generator_m1.exporter import export_pools, ExportOptions
 from dataset_generator_m1.split_planning import plan_asset_disjoint_splits
+from helpers import write_derived_composer
 
 
 def test_background_partitions_are_portable_and_consumed_before_generation(tmp_path: Path):
@@ -17,6 +19,8 @@ def test_background_partitions_are_portable_and_consumed_before_generation(tmp_p
     catalog = build_asset_catalog(resolved)
     manifest = plan_source_partitions(catalog, {"train": 0.5, "val": 0.5}, 42, "background-disjoint")
     assert manifest["feasible"] is True
+    assert set(manifest["shared_foreground_identities"]) == {a.content_hash for a in catalog.foregrounds}
+    assert len(manifest["shared_foreground_identities"]) == 2
     assert manifest == plan_source_partitions(catalog, {"train": 0.5, "val": 0.5}, 42, "background-disjoint")
     path = tmp_path / "partition.json"
     path.write_text(json.dumps(manifest), encoding="utf-8")
@@ -37,6 +41,7 @@ def test_background_partitions_are_portable_and_consumed_before_generation(tmp_p
     for task in ("detection", "segmentation"):
         result = export_pools(pools, tmp_path / task, ExportOptions(task=task, strategy="background-disjoint", splits=manifest["splits"]))
         assert {row["split"] for row in result["samples"]} == {"train", "val"}
+        assert result["classes"] == ["landing_base", "takeoff_base"]
         assert result["split_analysis"]["analysis"]["pre_generation"] is True
     samples = [json.loads((pool / "samples.jsonl").read_text()) for pool in pools]
     for strategy in ("random", "stratified"):
@@ -76,3 +81,23 @@ def test_copy_partitioned_composer_preserves_manifest_meaning(tmp_path):
     original = save_composer(doc, source / "composer.yaml")
     copied = copy_composer(original, tmp_path / "other/composer.yaml")
     assert build_asset_catalog(load_profile(copied)).fingerprint == build_asset_catalog(load_profile(original)).fingerprint
+
+
+def test_asset_disjoint_pad_partition_is_feasible_with_distinct_designs_per_class(tmp_path: Path):
+    fg_root = tmp_path / "pad_foregrounds"
+    for class_dir, color_base in (("landing_base", 30), ("takeoff_base", 120)):
+        (fg_root / class_dir).mkdir(parents=True)
+        for index in range(2):
+            Image.new("RGBA", (32, 32), (color_base + index * 20, 80, 140, 255)).save(
+                fg_root / class_dir / f"variant_{index}.png"
+            )
+    config = write_derived_composer(tmp_path, "landing-pad", {
+        "assets": {
+            "backgrounds": {"paths": [str(Path("backgrounds").resolve())], "recursive": True},
+            "foregrounds": {"paths": [str(fg_root)], "recursive": True},
+        },
+    })
+    catalog = build_asset_catalog(load_profile(config))
+    manifest = plan_source_partitions(catalog, {"train": 0.5, "val": 0.5}, 42, "asset-disjoint")
+    assert manifest["feasible"] is True
+    assert all(not row["missing_classes"] for row in manifest["support"].values())

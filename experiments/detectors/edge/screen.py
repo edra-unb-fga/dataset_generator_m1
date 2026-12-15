@@ -14,14 +14,22 @@ def predict(model, image, size, origin=(0, 0)):
     )[0]
     if result.obb is None:
         return [
-            {"xyxy": box, "score": score}
-            for box, score in zip(
-                result.boxes.xyxy.tolist(), result.boxes.conf.tolist()
+            {
+                "xyxy": box,
+                "score": score,
+                "class_id": int(cls),
+                "class_name": result.names[int(cls)],
+            }
+            for box, score, cls in zip(
+                result.boxes.xyxy.tolist(),
+                result.boxes.conf.tolist(),
+                result.boxes.cls.tolist(),
+                strict=True,
             )
         ]
     return [
         {"corners": (box.cpu().numpy() + origin).tolist(), "score": score}
-        for box, score in zip(result.obb.xyxyxyxy, result.obb.conf.tolist())
+        for box, score, cls in zip(result.obb.xyxyxyxy, result.obb.conf.tolist())
     ]
 
 
@@ -71,6 +79,8 @@ if __name__ == "__main__":
 
     prepare_inputs()
     p, b = YOLO("pad.pt"), YOLO("bag.pt")
+    if p.names != dict(enumerate(verify(Path("pad"))[0]["classes"])):
+        raise ValueError("Pad checkpoint class map mismatch")
     for size in [192, 320, 256, 224, 160, 288, 384]:
         run(
             lambda im, size=size: predict(p, im, min(size, 320)),

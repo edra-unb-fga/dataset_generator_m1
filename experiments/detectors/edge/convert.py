@@ -82,11 +82,16 @@ def save_record(target, model, opts, dataset, weights):
         raise ValueError("Unexpected runtime")
     record = {
         "settings": opts,
+        "classes": dataset["classes"],
         "dataset_sha256": dataset["dataset_sha256"],
         "hashes": model.hashes,
         "checkpoint": digest(weights),
         "runtime": runtime_evidence(model),
     }
+    if model.task == "pad" and record["runtime"]["raw_shape"][-2] != 4 + len(
+        dataset["classes"]
+    ):
+        raise ValueError("Pad head and dataset class count disagree")
     if opts["quantize"] == 8:
         record["calibration"] = identity(
             [s for s in dataset["samples"] if s["split"] == "train"]
@@ -124,10 +129,13 @@ def export(size, fmt, bits):
             calibration.write_text("\n".join(splits["train"]) + "\n")
             yaml = root / "cal.yaml"
             yaml.write_text(
-                f"path: {root}\ntrain: cal.txt\nval: cal.txt\nnames: [{task}]\n"
+                f"path: {root}\ntrain: cal.txt\nval: cal.txt\nnames: {json.dumps(dataset['classes'])}\n"
             )
             opts.update(data=str(yaml))
-        out = Path(YOLO(task + ".pt").export(**opts))
+        model = YOLO(task + ".pt")
+        if task == "pad" and model.names != dict(enumerate(dataset["classes"])):
+            raise ValueError("Checkpoint and pad class map disagree")
+        out = Path(model.export(**opts))
         if out.is_dir():
             for f in out.iterdir():
                 if f.suffix in [".bin", ".param", ".yaml"]:

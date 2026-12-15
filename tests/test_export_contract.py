@@ -4,6 +4,7 @@ from pathlib import Path
 
 import numpy as np
 import pytest
+import yaml
 from PIL import Image
 
 from dataset_generator_m1.annotation_evidence import encode_mask_evidence
@@ -22,16 +23,27 @@ def _content_hashed(samples):
     return samples
 
 
-def make_pool(root: Path, class_name: str, *, background: str, schema_version: int = 1) -> None:
+def make_pool(
+    root: Path,
+    class_name: str,
+    *,
+    background: str,
+    schema_version: int = 1,
+    family_name: str | None = None,
+    family_classes: list[str] | None = None,
+) -> None:
     (root / "images").mkdir(parents=True)
     (root / "qa").mkdir()
     Image.new("RGB", (8, 8), "gray").save(root / "images" / "same.png")
+    family_doc: dict[str, object] = {"classes": family_classes or [class_name]}
+    if family_name is not None:
+        family_doc["name"] = family_name
     run = {
         "schema_version": schema_version,
         "run_id": f"run-{class_name}",
         "contract_hash": f"contract-{class_name}",
         "catalog_fingerprint": f"catalog-{class_name}",
-        "family": {"classes": [class_name]},
+        "family": family_doc,
         "profile": {"run": {"num_images": 1}, "output": {"image_size": [8, 8]}},
     }
     if schema_version == 2:
@@ -250,3 +262,55 @@ def test_greedy_sample_comparison_optimizes_global_requested_distribution() -> N
     plan = plan_asset_disjoint_splits(samples, {"train": 0.8, "val": 0.1, "test": 0.1}, seed=7)
 
     assert plan["comparisons"]["greedy-sample"]["sample_counts"] == {"train": 80, "val": 10, "test": 10}
+
+
+@pytest.mark.parametrize("task", ["detection", "segmentation"])
+def test_two_class_landing_pad_export_preserves_declared_class_ids_when_single_class_sampled(
+    tmp_path: Path, task: str
+) -> None:
+    pool = tmp_path / "pool"
+    make_pool(
+        pool,
+        "takeoff_base",
+        background="root0/a.png",
+        schema_version=2,
+        family_name="landing-pad",
+        family_classes=["landing_base", "takeoff_base"],
+    )
+
+    out = tmp_path / f"export-{task}"
+    summary = export_pools([pool], out, ExportOptions(task=task, splits={"train": 1.0}))
+
+    assert summary["classes"] == ["landing_base", "takeoff_base"]
+    assert yaml.safe_load((out / "data.yaml").read_text(encoding="utf-8"))["names"] == {
+        0: "landing_base",
+        1: "takeoff_base",
+    }
+    label = next((out / "labels").rglob("*.txt")).read_text(encoding="utf-8")
+    assert label.startswith("1 ")
+
+
+def test_historical_one_class_pad_pool_exports_separately_and_refuses_mixed_export(tmp_path: Path) -> None:
+    old_pad, new_pad = tmp_path / "old-pad", tmp_path / "new-pad"
+    make_pool(old_pad, "pad", background="root0/a.png", schema_version=2, family_name="landing-pad", family_classes=["pad"])
+    make_pool(
+        new_pad,
+        "landing_base",
+        background="root0/b.png",
+        schema_version=2,
+        family_name="landing-pad",
+        family_classes=["landing_base", "takeoff_base"],
+    )
+
+    old_out = tmp_path / "old-export"
+    old_summary = export_pools([old_pad], old_out, ExportOptions(splits={"train": 1.0}))
+    assert old_summary["classes"] == ["pad"]
+    assert next((old_out / "labels").rglob("*.txt")).read_text(encoding="utf-8").startswith("0 ")
+
+    mixed_out = tmp_path / "mixed-export"
+    with pytest.raises(ValueError, match="Cannot mix historical one-class"):
+        export_pools([old_pad, new_pad], mixed_out, ExportOptions(splits={"train": 1.0}))
+    assert not mixed_out.exists()
+
+    with pytest.raises(ValueError, match="Cannot mix historical one-class"):
+        export_pools([old_pad, new_pad], None, ExportOptions(strategy="asset-disjoint", analyze_only=True))

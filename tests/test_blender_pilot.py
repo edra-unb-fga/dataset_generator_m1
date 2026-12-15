@@ -193,10 +193,16 @@ def test_stacked_diagnostic_is_not_in_normal_coco_or_yolo(tmp_path):
     normal=json.loads((tmp_path/'coco-visible.json').read_text())
     overlap=json.loads((tmp_path/'diagnostic-overlap-coco-visible.json').read_text())
     assert summary['images']==len(normal['images'])==1
+    assert normal['categories']==[{'id':1,'name':'pad'}]
+    assert overlap['categories']==[{'id':1,'name':'pad'}]
+    assert [a['category_id'] for a in normal['annotations']]==[1]
+    assert [a['category_id'] for a in overlap['annotations']]==[1]
     assert len(overlap['images'])==1 and 'diagnostic-overlap' in overlap['images'][0]['file_name']
     statuses=export_yolo(tmp_path)
     assert statuses['detection']['images']==1
     assert len(list((tmp_path/'yolo-detection'/'images').iterdir()))==1
+    import yaml
+    assert yaml.safe_load((tmp_path/'yolo-detection'/'data.yaml').read_text())['names']=={0:'pad'}
 
 
 def test_export_preserves_original_ids_after_middle_footprint_drop(tmp_path):
@@ -228,4 +234,408 @@ def test_only_stacked_diagnostic_exports_without_ordinary_dataset(tmp_path):
     assert result['images']==0 and result['diagnostic_images']==1
     assert result['yolo']['status']=='unavailable'
     assert not (tmp_path/'coco-visible.json').exists()
-    assert len(json.loads((tmp_path/'diagnostic-overlap-coco-visible.json').read_text())['images'])==1
+    overlap=json.loads((tmp_path/'diagnostic-overlap-coco-visible.json').read_text())
+    assert len(overlap['images'])==1
+    assert overlap['categories']==[{'id':1,'name':'pad'}]
+    assert overlap['annotations'][0]['category_id']==1
+
+
+def _write_pad_reference_pool(pool_dir, classes, samples_spec):
+    pool_dir.mkdir(parents=True, exist_ok=True)
+    (pool_dir/'images').mkdir(exist_ok=True)
+    (pool_dir/'qa').mkdir(exist_ok=True)
+    (pool_dir/'qa/index.html').write_text('<html></html>')
+    for name in ('rejections.jsonl','metrics.jsonl','control-events.jsonl'):
+        (pool_dir/name).write_text('')
+    (pool_dir/'control.json').write_text(json.dumps({'desired_state':'complete','actual_state':'complete'}))
+    contract_hash='ref-contract'
+    (pool_dir/'run.json').write_text(json.dumps({
+        'schema_version':1,
+        'contract_hash':contract_hash,
+        'family':{'name':'landing-pad','classes':classes},
+        'profile':{'run':{'num_images':len(samples_spec)},'output':{'image_size':[32,32]}},
+    }))
+    (pool_dir/'summary.json').write_text(json.dumps({
+        'status':'complete','accepted_samples':len(samples_spec),'contract_hash':contract_hash,
+    }))
+    lines=[]
+    for idx,item in enumerate(samples_spec):
+        rel=f'images/{idx}.png'
+        Image.fromarray(np.full((32,32,3),100,np.uint8)).save(pool_dir/rel)
+        annotations=[]
+        for inst_id,ann in enumerate(item.get('annotations',[])):
+            entry={
+                'instance_id':f'{idx}-{inst_id}',
+                'class_name':ann['class_name'],
+                'bbox':[4,4,20,20],
+                'normalized_bbox':ann.get('normalized_bbox',[0.375,0.375,0.5,0.5]),
+                'sampled_rotation_degrees':ann.get('angle',0.0),
+                'source_content_hash':ann['source_content_hash'],
+            }
+            if 'class_id' in ann:
+                entry['class_id']=ann['class_id']
+            if 'source_asset' in ann and ann['source_asset'] is not None:
+                entry['source_asset']=ann['source_asset']
+            annotations.append(entry)
+        lines.append(json.dumps({
+            'sample_id':f's{idx}','image_path':rel,
+            'intentional_negative':item.get('negative',False),
+            'annotations':annotations,
+        }))
+    (pool_dir/'samples.jsonl').write_text('\n'.join(lines)+'\n')
+    return pool_dir
+
+
+def _write_pilot_inputs(root, *, reverse_artwork=False, artwork_names=('landing-base.png','takeoff-base.png')):
+    root.mkdir(parents=True, exist_ok=True)
+    landing=root/artwork_names[0]
+    Image.fromarray(np.full((16,16,4),255,np.uint8)).save(landing)
+    takeoff=root/artwork_names[1]
+    Image.fromarray(np.full((12,16,3),254,np.uint8)).save(takeoff)
+    ground_dir=root/'Ground068';ground_dir.mkdir(exist_ok=True)
+    color=ground_dir/'color.jpg';color.write_bytes(b'ground-color')
+    ground_manifest=root/'Ground068.json'
+    ground_manifest.write_text(json.dumps({
+        'asset_id':'Ground068','license':'CC0-1.0',
+        'maps':{'color':{'sha256':digest_file(color)}},
+    }))
+    hdr=root/'sky.hdr';hdr.write_bytes(b'hdr-sky')
+    env_manifest=root/'sky.json'
+    env_manifest.write_text(json.dumps({'asset_id':'sky','license':'CC0-1.0','path':'sky.hdr','sha256':digest_file(hdr)}))
+    artwork_pair=[takeoff,landing] if reverse_artwork else [landing,takeoff]
+    return {
+        'landing':landing,'takeoff':takeoff,
+        'landing_sha':digest_file(landing),'takeoff_sha':digest_file(takeoff),
+        'artwork':[str(p) for p in artwork_pair],
+        'grounds':[{'material_file':str(ground_manifest)}],
+        'environments':[str(env_manifest)],
+    }
+
+
+def _commit_scene_output(study_root, study, job, visible, full, *, retained_original_indices=None):
+    from dataset_generator_m1.blender_execution import resolve_execution
+
+    exec_path=study_root/'execution.json'
+    if exec_path.exists():
+        selection=json.loads(exec_path.read_text())['selection']
+    else:
+        hardware={'cpu_count':2,'devices':[],'environment':'local'}
+        selection=resolve_execution(
+            study['execution_catalog'],hardware,study['config']['resolution'],
+            profile=study['config'].get('execution_profile','auto'),
+            threads=study['config'].get('threads'),workers=study['config'].get('workers'),
+        )
+        exec_path.write_text(json.dumps({'study_identity':study['identity'],'selection':selection}))
+    scene_dir=study_root/'scenes'/job['id']
+    scene_dir.mkdir(parents=True, exist_ok=True)
+    height,width=visible.shape[1:]
+    Image.fromarray(np.full((height,width,3),128,np.uint8)).save(scene_dir/'rgb.png')
+    np.savez_compressed(scene_dir/'masks.npz',visible=visible,full=full)
+    row={
+        'identity':study['identity'],
+        'job':job,
+        'status':'accepted',
+        'execution':{'selection_identity':selection['identity']},
+        'files':{f:digest_file(scene_dir/f) for f in ('rgb.png','masks.npz')},
+    }
+    if retained_original_indices is not None:
+        row['placement_diagnostics']={'retained_original_indices':retained_original_indices}
+    (scene_dir/'result.json').write_text(json.dumps(row))
+    return scene_dir
+
+
+def test_reference_scenes_canonical_and_historical_validation(tmp_path):
+    from dataset_generator_m1.blender_pilot import reference_scenes
+
+    canonical=_write_pad_reference_pool(tmp_path/'canon',['landing_base','takeoff_base'],[
+        {'annotations':[
+            {'class_id':0,'class_name':'landing_base','source_asset':'root0/landing-base.png','source_content_hash':'h0'},
+            {'class_id':1,'class_name':'takeoff_base','source_asset':'root0/takeoff-base.png','source_content_hash':'h1'},
+        ]},
+    ])
+    scenes,meta=reference_scenes(canonical)
+    assert meta['source_family_classes']==['landing_base','takeoff_base']
+    assert [(o['category_id'],o['class_name']) for o in scenes[0]['objects']]==[(0,'landing_base'),(1,'takeoff_base')]
+
+    historical=_write_pad_reference_pool(tmp_path/'hist',['pad'],[
+        {'annotations':[
+            {'class_id':0,'class_name':'pad','source_asset':'root0/takeoff-base.png','source_content_hash':'h1'},
+            {'class_id':0,'class_name':'pad','source_asset':'root0/landing-base.png','source_content_hash':'h0'},
+        ]},
+    ])
+    h_scenes,h_meta=reference_scenes(historical)
+    assert h_meta['source_family_classes']==['pad']
+    assert [(o['category_id'],o['class_name']) for o in h_scenes[0]['objects']]==[(1,'takeoff_base'),(0,'landing_base')]
+
+    bad_specs=[
+        ('swapped',['takeoff_base','landing_base'],[{'annotations':[{'class_id':0,'class_name':'takeoff_base','source_asset':'root0/takeoff-base.png','source_content_hash':'h1'}]}],'canonical'),
+        ('partial',['landing_base'],[{'annotations':[{'class_id':0,'class_name':'landing_base','source_asset':'root0/landing-base.png','source_content_hash':'h0'}]}],'canonical'),
+        ('conflict-asset',['landing_base','takeoff_base'],[{'annotations':[{'class_id':0,'class_name':'landing_base','source_asset':'root0/takeoff-base.png','source_content_hash':'h0'}]}],'disagrees'),
+        ('unknown-asset',['landing_base','takeoff_base'],[{'annotations':[{'class_id':0,'class_name':'landing_base','source_asset':'root0/custom.png','source_content_hash':'h0'}]}],'does not identify'),
+        ('hash-collision',['landing_base','takeoff_base'],[{'annotations':[
+            {'class_id':0,'class_name':'landing_base','source_asset':'root0/landing-base.png','source_content_hash':'same'},
+            {'class_id':1,'class_name':'takeoff_base','source_asset':'root0/takeoff-base.png','source_content_hash':'same'},
+        ]}],'multiple pad classes'),
+        ('missing-sha',['landing_base','takeoff_base'],[{'annotations':[{'class_id':0,'class_name':'landing_base','source_asset':'root0/landing-base.png','source_content_hash':''}]}],'source_content_hash'),
+        ('hist-missing-asset',['pad'],[{'annotations':[{'class_id':0,'class_name':'pad','source_content_hash':'h0'}]}],'cannot be mapped'),
+        ('hist-unknown-asset',['pad'],[{'annotations':[{'class_id':0,'class_name':'pad','source_asset':'root0/synthetic-square.png','source_content_hash':'h0'}]}],'cannot be mapped'),
+        ('hist-bad-class-id',['pad'],[{'annotations':[{'class_id':1,'class_name':'pad','source_asset':'root0/landing-base.png','source_content_hash':'h0'}]}],'inspection'),
+    ]
+    for name,classes,samples,pattern in bad_specs:
+        bad=_write_pad_reference_pool(tmp_path/name,classes,samples)
+        with pytest.raises(ValueError,match=pattern):
+            reference_scenes(bad)
+
+
+def test_prepare_derives_pad_classes_from_artwork_and_avoids_aliasing(tmp_path):
+    from dataset_generator_m1 import blender_pilot as pilot
+
+    inputs=_write_pilot_inputs(tmp_path/'inputs',reverse_artwork=True)
+    canonical=_write_pad_reference_pool(tmp_path/'canon-pool',['landing_base','takeoff_base'],[
+        {'annotations':[
+            {'class_id':1,'class_name':'takeoff_base','source_asset':'root0/takeoff-base.png','source_content_hash':inputs['takeoff_sha']},
+            {'class_id':0,'class_name':'landing_base','source_asset':'root0/landing-base.png','source_content_hash':inputs['landing_sha']},
+        ]},
+    ])
+    historical=_write_pad_reference_pool(tmp_path/'hist-pool',['pad'],[
+        {'annotations':[
+            {'class_id':0,'class_name':'pad','source_asset':'root0/takeoff-base.png','source_content_hash':inputs['takeoff_sha']},
+            {'class_id':0,'class_name':'pad','source_asset':'root0/landing-base.png','source_content_hash':inputs['landing_sha']},
+        ]},
+    ])
+
+    cfg={
+        'reference_pool':str(canonical),
+        'artwork':inputs['artwork'],
+        'grounds':inputs['grounds'],
+        'environments':inputs['environments'],
+        'scenes':1,
+        'quality_treatments':[],
+        'treatments':[{'id':'base'}],
+    }
+    cfg_path=tmp_path/'config.json';cfg_path.write_text(json.dumps(cfg))
+    study_canon=pilot.prepare(cfg_path,tmp_path/'study-canon')
+    assert study_canon['contract']['categories']==[{'id':0,'name':'landing_base'},{'id':1,'name':'takeoff_base'}]
+    assert [(a['category_id'],a['class_name']) for a in study_canon['artwork']]==[(1,'takeoff_base'),(0,'landing_base')]
+
+    ordinary=[j for j in study_canon['jobs'] if j['case']=='ordinary']
+    overlap=next(j for j in study_canon['jobs'] if j['case']=='overlap')
+    assert [(o['category_id'],o['class_name'],o['artwork_index']) for o in ordinary[0]['scene']['objects']]==[
+        (1,'takeoff_base',0),
+        (0,'landing_base',1),
+    ]
+    assert [(o['category_id'],o['class_name'],o['artwork_index']) for o in overlap['scene']['objects']]==[
+        (1,'takeoff_base',0),
+        (1,'takeoff_base',0),
+    ]
+
+    cfg_hist={**cfg,'reference_pool':str(historical)}
+    cfg_hist_path=tmp_path/'config-hist.json';cfg_hist_path.write_text(json.dumps(cfg_hist))
+    study_hist=pilot.prepare(cfg_hist_path,tmp_path/'study-hist')
+    assert study_hist['identity']!=study_canon['identity']
+    assert [(a['category_id'],a['class_name']) for a in study_hist['artwork']]==[(1,'takeoff_base'),(0,'landing_base')]
+    with pytest.raises(ValueError,match='different configuration/source identity'):
+        pilot.prepare(cfg_path,tmp_path/'study-hist')
+
+    # Relocated portable bundles rename artwork files and rely on validated reference hashes.
+    bundle_dir=tmp_path/'bundle';bundle_dir.mkdir()
+    (bundle_dir/'artwork-0.png').write_bytes(inputs['takeoff'].read_bytes())
+    (bundle_dir/'artwork-1.png').write_bytes(inputs['landing'].read_bytes())
+    cfg_bundle={**cfg,'artwork':[str(bundle_dir/'artwork-0.png'),str(bundle_dir/'artwork-1.png')],'input_bundle_identity':'a'*64}
+    cfg_bundle_path=tmp_path/'config-bundle.json';cfg_bundle_path.write_text(json.dumps(cfg_bundle))
+    study_bundle=pilot.prepare(cfg_bundle_path,tmp_path/'study-bundle')
+    assert [(a['category_id'],a['class_name']) for a in study_bundle['artwork']]==[(1,'takeoff_base'),(0,'landing_base')]
+
+    # Reject unknown artwork names, duplicate classes, duplicate content hashes, and reference/file conflicts.
+    bad_name=tmp_path/'custom.png';bad_name.write_bytes(inputs['landing'].read_bytes())
+    (tmp_path/'bad-name.json').write_text(json.dumps({**cfg,'artwork':[str(bad_name),str(inputs['takeoff'])]}))
+    with pytest.raises(ValueError,match='landing-base.png or takeoff-base.png'):
+        pilot.prepare(tmp_path/'bad-name.json',tmp_path/'out-bad-name')
+
+    dup_dir=tmp_path/'dup';dup_dir.mkdir()
+    dup_landing=dup_dir/'landing-base.png';Image.fromarray(np.full((10,10,3),200,np.uint8)).save(dup_landing)
+    (tmp_path/'dup-class.json').write_text(json.dumps({**cfg,'artwork':[str(inputs['landing']),str(dup_landing)]}))
+    with pytest.raises(ValueError,match='duplicate a pad class'):
+        pilot.prepare(tmp_path/'dup-class.json',tmp_path/'out-dup-class')
+
+    same_takeoff=dup_dir/'takeoff-base.png';same_takeoff.write_bytes(inputs['landing'].read_bytes())
+    (tmp_path/'dup-hash.json').write_text(json.dumps({**cfg,'artwork':[str(inputs['landing']),str(same_takeoff)]}))
+    with pytest.raises(ValueError,match='disagrees with reference class'):
+        pilot.prepare(tmp_path/'dup-hash.json',tmp_path/'out-dup-hash')
+
+    dup_bundle=dup_dir/'artwork-1.png';dup_bundle.write_bytes(inputs['takeoff'].read_bytes())
+    (tmp_path/'dup-bundle-hash.json').write_text(json.dumps({
+        **cfg,'artwork':[str(bundle_dir/'artwork-0.png'),str(dup_bundle)],'input_bundle_identity':'a'*64,
+    }))
+    with pytest.raises(ValueError,match='distinct content hashes'):
+        pilot.prepare(tmp_path/'dup-bundle-hash.json',tmp_path/'out-dup-bundle-hash')
+
+    swapped_pool=_write_pad_reference_pool(tmp_path/'swapped-pool',['landing_base','takeoff_base'],[
+        {'annotations':[
+            {'class_id':0,'class_name':'landing_base','source_asset':'root0/landing-base.png','source_content_hash':inputs['takeoff_sha']},
+        ]},
+    ])
+    (tmp_path/'mismatch.json').write_text(json.dumps({**cfg,'reference_pool':str(swapped_pool)}))
+    with pytest.raises(ValueError,match='disagrees with reference class'):
+        pilot.prepare(tmp_path/'mismatch.json',tmp_path/'out-mismatch')
+
+
+def test_two_class_coco_diagnostic_eval_and_yolo_export(tmp_path):
+    from dataset_generator_m1 import blender_pilot as pilot
+
+    inputs=_write_pilot_inputs(tmp_path/'inputs',reverse_artwork=True)
+    pool=_write_pad_reference_pool(tmp_path/'pool',['landing_base','takeoff_base'],[
+        {'annotations':[
+            {'class_id':1,'class_name':'takeoff_base','source_asset':'root0/takeoff-base.png','source_content_hash':inputs['takeoff_sha']},
+            {'class_id':0,'class_name':'landing_base','source_asset':'root0/landing-base.png','source_content_hash':inputs['landing_sha']},
+            {'class_id':0,'class_name':'landing_base','source_asset':'root0/landing-base.png','source_content_hash':inputs['landing_sha']},
+        ]},
+        {'annotations':[
+            {'class_id':0,'class_name':'landing_base','source_asset':'root0/landing-base.png','source_content_hash':inputs['landing_sha']},
+            {'class_id':1,'class_name':'takeoff_base','source_asset':'root0/takeoff-base.png','source_content_hash':inputs['takeoff_sha']},
+        ]},
+    ])
+    cfg={
+        'reference_pool':str(pool),
+        'artwork':inputs['artwork'],
+        'grounds':inputs['grounds'],
+        'environments':inputs['environments'],
+        'scenes':2,
+        'quality_treatments':[],
+        'treatments':[{'id':'base'}],
+    }
+    cfg_path=tmp_path/'config.json';cfg_path.write_text(json.dumps(cfg))
+    study_dir=tmp_path/'study'
+    study=pilot.prepare(cfg_path,study_dir)
+
+    job0=next(j for j in study['jobs'] if j['id']=='000-base-fast')
+    job1=next(j for j in study['jobs'] if j['id']=='001-base-fast')
+    overlap=next(j for j in study['jobs'] if j['id']=='diagnostic-overlap')
+
+    # Scene 0 drops middle instance (orig idx 1), retaining orig indices [0 (takeoff=1), 2 (landing=0)].
+    m0=np.zeros((2,32,48),bool);m0[0,2:10,4:14]=True;m0[1,14:24,20:32]=True
+    _commit_scene_output(study_dir,study,job0,m0,m0,retained_original_indices=[0,2])
+
+    # Scene 1 fully hides instance 0 (landing=0), leaving instance 1 (takeoff=1) visible.
+    f1=np.zeros((2,32,48),bool);f1[0,2:10,4:14]=True;f1[1,14:24,20:32]=True
+    v1=f1.copy();v1[0]=False
+    _commit_scene_output(study_dir,study,job1,v1,f1,retained_original_indices=[0,1])
+
+    # Overlap diagnostic keeps two identical stacked instances from scene 0's first object (takeoff=1).
+    mo=np.zeros((2,32,48),bool);mo[0,4:12,6:18]=True;mo[1,4:12,12:24]=True
+    _commit_scene_output(study_dir,study,overlap,mo,mo,retained_original_indices=[0,1])
+
+    summary=pilot.export_study(study_dir,yolo=True)
+    assert summary['images']==2 and summary['instances']==3
+    assert all(summary['yolo'][t]['status']=='complete' for t in ('detection','segmentation'))
+
+    expected_categories=[{'id':0,'name':'landing_base'},{'id':1,'name':'takeoff_base'}]
+    for semantics in ('visible','full'):
+        coco=json.loads((study_dir/f'coco-{semantics}.json').read_text())
+        assert coco['categories']==expected_categories
+        assert [(a['category_id'],a['instance_id'],a['original_instance_id']) for a in coco['annotations']]==[
+            (1,0,0),(0,1,2),(1,1,1),
+        ]
+        diag=json.loads((study_dir/f'diagnostic-overlap-coco-{semantics}.json').read_text())
+        assert diag['categories']==expected_categories
+        assert [(a['category_id'],a['instance_id'],a['original_instance_id']) for a in diag['annotations']]==[
+            (1,0,0),(1,1,1),
+        ]
+        prepared=prepare_dataset(study_dir/f'evaluation-{semantics}.json',tmp_path/f'prepared-{semantics}')
+        assert prepared['support']=={'0':1,'1':2}
+
+    import yaml
+    coco_visible=json.loads((study_dir/'coco-visible.json').read_text())
+    image_ids=[row['id'] for row in coco_visible['images']]
+    assert len(image_ids)==2
+    for task in ('detection','segmentation'):
+        data_yaml=yaml.safe_load((study_dir/f'yolo-{task}'/'data.yaml').read_text())
+        assert data_yaml['names']=={0:'landing_base',1:'takeoff_base'}
+        labels1=(study_dir/f'yolo-{task}'/f'labels/{image_ids[0]}.txt').read_text().splitlines()
+        labels2=(study_dir/f'yolo-{task}'/f'labels/{image_ids[1]}.txt').read_text().splitlines()
+        assert [line.split()[0] for line in labels1]==['1','0']
+        assert [line.split()[0] for line in labels2]==['1']
+
+
+def test_only_stacked_diagnostic_exports_canonical_two_class_without_ordinary(tmp_path):
+    from dataset_generator_m1 import blender_pilot as pilot
+
+    inputs=_write_pilot_inputs(tmp_path/'inputs')
+    pool=_write_pad_reference_pool(tmp_path/'pool',['landing_base','takeoff_base'],[
+        {'annotations':[
+            {'class_id':0,'class_name':'landing_base','source_asset':'root0/landing-base.png','source_content_hash':inputs['landing_sha']},
+        ]},
+    ])
+    cfg={
+        'reference_pool':str(pool),
+        'artwork':inputs['artwork'],
+        'grounds':inputs['grounds'],
+        'environments':inputs['environments'],
+        'scenes':1,'quality_treatments':[],'treatments':[{'id':'base'}],
+    }
+    cfg_path=tmp_path/'config.json';cfg_path.write_text(json.dumps(cfg))
+    study_dir=tmp_path/'study'
+    study=pilot.prepare(cfg_path,study_dir)
+    overlap=next(j for j in study['jobs'] if j['case']=='overlap')
+    mo=np.zeros((2,32,48),bool);mo[0,4:12,6:18]=True;mo[1,4:12,12:24]=True
+    _commit_scene_output(study_dir,study,overlap,mo,mo,retained_original_indices=[0,1])
+
+    result=pilot.export_study(study_dir,yolo=True)
+    assert result['images']==0 and result['diagnostic_images']==1
+    assert result['yolo']['status']=='unavailable'
+    assert not (study_dir/'coco-visible.json').exists()
+    diag=json.loads((study_dir/'diagnostic-overlap-coco-visible.json').read_text())
+    assert diag['categories']==[{'id':0,'name':'landing_base'},{'id':1,'name':'takeoff_base'}]
+    assert [a['category_id'] for a in diag['annotations']]==[0,0]
+
+
+def test_annotation_rows_and_export_reject_invalid_or_inconsistent_categories(tmp_path):
+    masks=np.zeros((2,20,20),bool);masks[0,2:8,2:8]=True;masks[1,10:16,10:16]=True
+    with pytest.raises(ValueError,match='Category identity count'):
+        annotation_rows(masks,masks,1,category_ids=[0])
+    for bad in ([2,0],[True,0],[-1,0]):
+        with pytest.raises(ValueError,match='Unknown pad category_id'):
+            annotation_rows(masks,masks,1,category_ids=bad)
+    hidden=masks.copy();hidden[0]=False
+    with pytest.raises(ValueError,match='Unknown pad category_id'):
+        annotation_rows(hidden,masks,1,category_ids=[99,0])
+
+    # Mixed legacy/canonical study metadata must fail explicitly instead of silently aliasing.
+    root=tmp_path/'mixed';scene=fake_study(root)
+    study=json.loads((root/'study.json').read_text())
+    study['jobs'][0]['scene']['objects']=[{'category_id':0,'class_name':'landing_base'}]
+    study['contract']['jobs_sha256']=digest(study['jobs']);study['identity']=digest(study['contract'])
+    row=json.loads((scene/'result.json').read_text());row['identity']=study['identity'];row['job']=study['jobs'][0]
+    (scene/'result.json').write_text(json.dumps(row));(root/'study.json').write_text(json.dumps(study))
+    with pytest.raises(ValueError,match='without declared contract categories'):
+        export_coco(root)
+
+    # Canonical study with mismatched artwork/object class or invalid retained index must fail.
+    canon=tmp_path/'canon';scene_c=fake_study(canon)
+    study_c=json.loads((canon/'study.json').read_text())
+    study_c['artwork']=[{'path':'landing-base.png','sha256':'sha0','aspect':1.0,'category_id':0,'class_name':'landing_base'}]
+    study_c['jobs'][0]['scene']['objects']=[{'category_id':0,'class_name':'landing_base','artwork_index':0,'source_sha256':'sha0'}]
+    study_c['contract']['categories']=[{'id':0,'name':'landing_base'},{'id':1,'name':'takeoff_base'}]
+    study_c['contract']['jobs_sha256']=digest(study_c['jobs'])
+    study_c['contract']['runtime_sha256']=digest({k:study_c[k] for k in ('config','artwork','grounds','environments')})
+    study_c['identity']=digest(study_c['contract'])
+    row_c=json.loads((scene_c/'result.json').read_text());row_c['identity']=study_c['identity'];row_c['job']=study_c['jobs'][0]
+    row_c['placement_diagnostics']={'retained_original_indices':[1]}
+    (scene_c/'result.json').write_text(json.dumps(row_c));(canon/'study.json').write_text(json.dumps(study_c))
+    with pytest.raises(ValueError,match='Invalid retained object index'):
+        export_coco(canon)
+
+    row_c['placement_diagnostics']={'retained_original_indices':[0]}
+    (scene_c/'result.json').write_text(json.dumps(row_c))
+    study_c['jobs'][0]['scene']['objects'][0]['class_name']='takeoff_base'
+    study_c['contract']['jobs_sha256']=digest(study_c['jobs']);study_c['identity']=digest(study_c['contract'])
+    row_c['identity']=study_c['identity'];row_c['job']=study_c['jobs'][0]
+    (scene_c/'result.json').write_text(json.dumps(row_c));(canon/'study.json').write_text(json.dumps(study_c))
+    with pytest.raises(ValueError,match='canonical class identity'):
+        export_coco(canon)
+
+    study_c['contract']['categories']=[{'id':0,'name':'takeoff_base'},{'id':1,'name':'landing_base'}]
+    study_c['identity']=digest(study_c['contract'])
+    row_c['identity']=study_c['identity'];(scene_c/'result.json').write_text(json.dumps(row_c));(canon/'study.json').write_text(json.dumps(study_c))
+    with pytest.raises(ValueError,match='Unsupported study pad categories'):
+        export_coco(canon)

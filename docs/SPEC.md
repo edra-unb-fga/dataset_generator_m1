@@ -4,8 +4,24 @@ Composer schema v2 is a clean generation break. Earlier pools remain readable fo
 and export, but cannot be resumed. `CONTEXT.md` defines canonical terminology.
 
 Installed declarative families are discovered from validated definitions. Maintained tasks are landing,
-manometro and landing-pad. The pad task labels the full square/rectangular opaque panel. Empty
+manometro and landing-pad. The `landing-pad` task labels the full opaque panel for two canonical
+classes (`0: landing_base` for the square `landing-base.png` design and `1: takeoff_base` for the
+rectangular `takeoff-base.png` design), preserving aspect ratios and source design identity. Empty
 `compatible_families` metadata means a reusable profile has no family restriction; explicit lists are enforced.
+
+### Landing-pad two-class migration
+
+`landing-pad` foreground mapping accepts exact stems (`landing-base` / `landing_base`,
+`takeoff-base` / `takeoff_base`) or class subdirectories (`landing-base/...` / `landing_base/...`,
+`takeoff-base/...` / `takeoff_base/...`) and rejects unknown filenames or missing declared classes
+before generation. Standard planar generation, pool evidence, YOLO detection/segmentation exports
+(`names: {0: landing_base, 1: takeoff_base}`), and offline evaluation preserve canonical class IDs
+and source designs (`landing` and `manometro` remain unchanged). Historical one-class `landing-pad`
+pools (`classes: ["pad"]`), exports, and reference manifests remain readable for `run inspect`,
+`compare`, `evaluate prepare`/`score`, and separate `export` (`0: pad`), but cannot resume under the
+two-class contract (generate a fresh pool), cannot be mixed with two-class `landing-pad` pools in
+a single `export` destination, and cannot be compared across mismatched category catalogs in
+`evaluate compare`.
 
 Sampling `count_policy` defaults to `best-effort`. `require-count` rejects incomplete candidates and
 uses the same bounded candidate retries, without silent fallback. Each candidate samples its own target;

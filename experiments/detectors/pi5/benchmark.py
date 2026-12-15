@@ -25,7 +25,7 @@ from time import monotonic_ns, process_time
 
 import cv2
 import numpy as np
-from detector import Detector, square_crop
+from detector import LEGACY_PAD_CLASS, PAD_CLASSES, Detector, square_crop
 
 
 class Latest:
@@ -108,6 +108,18 @@ def track(previous, gray, box):
     return [x + dx, y + dy, r + dx, b + dy]
 
 
+def _check_pad_class(pad_class, model, boxes=()):
+    if pad_class == "any":
+        return
+    if getattr(model, "classes", None) == (LEGACY_PAD_CLASS,) or any(
+        box.get("class_id") is None and box.get("class_name") == LEGACY_PAD_CLASS
+        for box in boxes
+    ):
+        raise ValueError(
+            f"Legacy 5-channel pad model cannot filter by --pad-class {pad_class}"
+        )
+
+
 class Pipeline:
     def __init__(self, args, models, pool=None):
         self.args, self.models, self.pool = args, models, pool
@@ -124,6 +136,8 @@ class Pipeline:
             "pad_status": "unused",
             "crop": None,
             "pad_box": None,
+            "pad_class_id": None,
+            "pad_class_name": None,
         }
         if a.mode == "parallel":
             jobs = {
@@ -137,16 +151,20 @@ class Pipeline:
                 cv2.cvtColor(frame, cv2.COLOR_BGR2GRAY) if a.mode == "tracked" else None
             )
             if self.state:
-                last_id, last_stamp, old, box = self.state
+                last_id, last_stamp, old, box, cls_id, cls_name = self.state
                 age = (stamp - last_stamp) / 1e6
                 if idx - last_id < a.every and age < a.max_age_ms:
                     shifted = track(old, gray, box)
                     self.state = (
-                        (last_id, last_stamp, gray, shifted) if shifted else None
+                        (last_id, last_stamp, gray, shifted, cls_id, cls_name)
+                        if shifted
+                        else None
                     )
                     out.update(
                         pad_status="tracked" if shifted else "lost",
                         pad_box=shifted,
+                        pad_class_id=cls_id if shifted else None,
+                        pad_class_name=cls_name if shifted else None,
                         pad_age_ms=age,
                     )
             out["track_ms"] = (monotonic_ns() - start) / 1e6
@@ -154,14 +172,26 @@ class Pipeline:
                 out["pad"] = self.models["pad"](frame)
         if out["pad"] is not None:
             boxes = out["pad"]["boxes"]
-            box = boxes[0]["xyxy"] if len(boxes) == 1 else None
+            pad_class = getattr(a, "pad_class", "any")
+            _check_pad_class(pad_class, self.models["pad"], boxes)
+            candidates = (
+                boxes
+                if pad_class == "any"
+                else [b for b in boxes if b.get("class_name") == pad_class]
+            )
+            selected = candidates[0] if len(candidates) == 1 else None
+            box = selected["xyxy"] if selected else None
+            cls_id = selected.get("class_id") if selected else None
+            cls_name = selected.get("class_name") if selected else None
             out.update(
-                pad_status="fresh" if box else "ambiguous" if boxes else "missing",
+                pad_status="fresh" if box else "ambiguous" if candidates else "missing",
                 pad_box=box,
+                pad_class_id=cls_id,
+                pad_class_name=cls_name,
                 pad_age_ms=0 if box else None,
             )
             if a.mode == "tracked":
-                self.state = (idx, stamp, gray, box) if box else None
+                self.state = (idx, stamp, gray, box, cls_id, cls_name) if box else None
         if a.mode in ("fresh", "tracked"):
             if out["pad_box"]:
                 start = monotonic_ns()
@@ -195,6 +225,12 @@ def parse(argv=None):
         p.add_argument("--" + key + "-size", type=int, default=192)
         p.add_argument("--" + key + "-threads", type=int)
         p.add_argument("--" + key + "-conf", type=float)
+    p.add_argument(
+        "--pad-class",
+        choices=["any", *PAD_CLASSES],
+        default="any",
+        help="target pad class for fresh/tracked crop selection and fresh_pair",
+    )
     p.add_argument("--conf", type=float, default=0.25)
     p.add_argument("--iou", type=float, default=0.7)
     p.add_argument("--margin", type=float, default=0.2)
@@ -253,6 +289,8 @@ def measure(a, models, pool, file):
     for _ in range(a.warmup):
         for model in models.values():
             model(np.zeros((360, 640, 3), np.uint8))
+    if "pad" in models:
+        _check_pad_class(getattr(a, "pad_class", "any"), models["pad"])
     pipeline = Pipeline(a, models, pool)
     camera = a.source.isdecimal()
     cap = cv2.VideoCapture(int(a.source) if camera else a.source)
@@ -283,6 +321,7 @@ def measure(a, models, pool, file):
         flush=True,
     )
     dual_calls = 0
+    pad_class_counts = {}
     latencies, intervals, pair_times = [], [], []
     last = None
     cpu_start = process_time()
@@ -296,6 +335,11 @@ def measure(a, models, pool, file):
             idx, stamp, frame, drops, read_ms = item
             age = (monotonic_ns() - stamp) / 1e6
             row = pipeline(frame, idx, stamp)
+            if row["pad"] is not None:
+                for box in row["pad"]["boxes"]:
+                    name = box.get("class_name")
+                    if name is not None:
+                        pad_class_counts[name] = pad_class_counts.get(name, 0) + 1
             ready = monotonic_ns()
             row.update(
                 type="frame",
@@ -349,6 +393,7 @@ def measure(a, models, pool, file):
         "dual_inference_hz": dual_calls / elapsed,
         "fresh_pairs": len(pair_times),
         "fresh_pairs_s": len(pair_times) / elapsed,
+        "pad_class_counts": dict(sorted(pad_class_counts.items())),
         "max_pair_gap_ms": float(max(gaps)),
         "max_interval_ms": max(intervals, default=None),
         "late": sum(x > 50 for x in latencies),

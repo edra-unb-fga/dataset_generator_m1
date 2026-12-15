@@ -108,8 +108,9 @@ def test_only_declared_operational_overrides_are_accepted(tmp_path: Path) -> Non
 
 
 def test_all_shipped_profiles_recipes_variants_and_schemas_validate() -> None:
-    for name in ("landing_minimal.yaml", "manometro_minimal.yaml"):
+    for name in ("landing_minimal.yaml", "landing-pad_minimal.yaml", "manometro_minimal.yaml"):
         load_profile(Path("examples/configs") / name)
+    assert load_profile("examples/configs/landing-pad_minimal.yaml").family.classes == ("landing_base", "takeoff_base")
     RecipeCatalog.model_validate(load_yaml_strict("examples/configs/background_recipes.yaml"))
     VariantCatalog.model_validate(load_yaml_strict("examples/configs/landing_variants.yaml"))
     schemas = generated_json_schemas()

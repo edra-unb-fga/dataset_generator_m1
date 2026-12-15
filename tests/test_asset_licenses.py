@@ -18,7 +18,8 @@ def declared(redistributable):
 
 
 def fixture(tmp_path, monkeypatch, ground_license, environment_license):
-    art=tmp_path/'art.png';Image.fromarray(np.full((12,12,4),255,np.uint8)).save(art)
+    art=tmp_path/'landing-base.png';Image.fromarray(np.full((12,12,4),255,np.uint8)).save(art)
+    takeoff=tmp_path/'takeoff-base.png';Image.fromarray(np.full((9,12,3),254,np.uint8)).save(takeoff)
     sha=pilot.digest_file(art)
     scenes=[{'objects':[{'center':[.5,.5],'fraction':.2,'angle':0,'source_sha256':sha}],
              'negative':False,'reference_image':'ref'}]
@@ -30,7 +31,7 @@ def fixture(tmp_path, monkeypatch, ground_license, environment_license):
     pool=tmp_path/'pool';pool.mkdir();(pool/'qa').mkdir();(pool/'qa/index.html').write_text('<html></html>')
     for name in ('run.json','summary.json','rejections.jsonl','metrics.jsonl','control.json','control-events.jsonl'):(pool/name).write_text('{}')
     (pool/'samples.jsonl').write_text('')
-    config={'reference_pool':str(pool),'artwork':[str(art),str(art)],'grounds':[{'material_file':str(gm)}],
+    config={'reference_pool':str(pool),'artwork':[str(art),str(takeoff)],'grounds':[{'material_file':str(gm)}],
             'environments':[str(env)],'scenes':1,'quality_treatments':[],'treatments':[{'id':'base'}]}
     path=tmp_path/'config.json';path.write_text(json.dumps(config));return path
 
