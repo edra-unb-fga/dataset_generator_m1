@@ -1,9 +1,13 @@
 schema_version: 1
 name: landing-pad
-classes: [pad]
+classes:
+  - landing_base
+  - takeoff_base
 class_mapping:
-  - pattern: '.+'
-    class_template: pad
+  - pattern: '^landing[-_]base(?:/.+)?$'
+    class_template: landing_base
+  - pattern: '^takeoff[-_]base(?:/.+)?$'
+    class_template: takeoff_base
 rotation:
   mode: square
   angle_degrees: [-180.0, 180.0]

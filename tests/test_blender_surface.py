@@ -20,7 +20,8 @@ def test_surface_controls_are_bounded_and_legacy_defaults_remain():
 
 
 def test_preparation_seals_wear_maps_and_variable_ground_selection(tmp_path,monkeypatch):
-    art=tmp_path/'art.png';Image.fromarray(np.full((20,24,4),255,np.uint8)).save(art)
+    art=tmp_path/'landing-base.png';Image.fromarray(np.full((20,24,4),255,np.uint8)).save(art)
+    takeoff=tmp_path/'takeoff-base.png';Image.fromarray(np.full((18,24,3),254,np.uint8)).save(takeoff)
     art_hash=pilot.digest_file(art)
     monkeypatch.setattr(pilot,'reference_scenes',lambda _: ([{'objects':[{'center':[.5,.5],'fraction':.2,'angle':0,'source_sha256':art_hash}], 'negative':False,'reference_image':'none'}], {'run_sha256':'x','samples_sha256':'x'}))
     grounds=[]
@@ -32,7 +33,7 @@ def test_preparation_seals_wear_maps_and_variable_ground_selection(tmp_path,monk
     for index in range(2):
         image=tmp_path/f'e{index}.hdr';image.write_bytes(b'hdr')
         manifest=tmp_path/f'e{index}.json';manifest.write_text(json.dumps({'license':'CC0-1.0','path':image.name,'sha256':pilot.digest_file(image)}));envs.append(str(manifest))
-    config={'reference_pool':str(tmp_path),'artwork':[str(art),str(art)],'grounds':grounds,'environments':envs,'scenes':4,'treatments':[{'id':'wear','wear':{'fade':.1},'wear_seed':17,'casters':{'seed':7}}]}
+    config={'reference_pool':str(tmp_path),'artwork':[str(art),str(takeoff)],'grounds':grounds,'environments':envs,'scenes':4,'treatments':[{'id':'wear','wear':{'fade':.1},'wear_seed':17,'casters':{'seed':7}}]}
     file=tmp_path/'config.json';file.write_text(json.dumps(config))
     study=pilot.prepare(file,tmp_path/'study')
     ordinary=[j for j in study['jobs'] if j['case']=='ordinary' and j['quality']=='fast']
@@ -49,14 +50,15 @@ def test_preparation_seals_wear_maps_and_variable_ground_selection(tmp_path,monk
 
 
 def test_scene_offset_resolves_and_wraps_reference_indices(tmp_path,monkeypatch):
-    art=tmp_path/'art.png';Image.fromarray(np.full((12,12,4),255,np.uint8)).save(art)
+    art=tmp_path/'landing-base.png';Image.fromarray(np.full((12,12,4),255,np.uint8)).save(art)
+    takeoff=tmp_path/'takeoff-base.png';Image.fromarray(np.full((9,12,3),254,np.uint8)).save(takeoff)
     sha=pilot.digest_file(art)
     scenes=[{'objects':[{'center':[.1*(i+1),.5],'fraction':.2,'angle':0,'source_sha256':sha}],'negative':False,'reference_image':str(i)} for i in range(3)]
     monkeypatch.setattr(pilot,'reference_scenes',lambda _: (scenes,{'run_sha256':'x','samples_sha256':'x'}))
     ground=tmp_path/'ground';ground.mkdir();(ground/'color.jpg').write_bytes(b'color')
     g=tmp_path/'ground.json';g.write_text(json.dumps({'asset_id':'ground','license':'CC0-1.0','maps':{'color':{'sha256':pilot.digest_file(ground/'color.jpg')}}}))
     hdr=tmp_path/'sky.hdr';hdr.write_bytes(b'sky');e=tmp_path/'sky.json';e.write_text(json.dumps({'license':'CC0-1.0','path':'sky.hdr','sha256':pilot.digest_file(hdr)}))
-    config={'reference_pool':str(tmp_path),'artwork':[str(art),str(art)],'grounds':[{'material_file':str(g)}],'environments':[str(e)],'scenes':3,'scene_offset':2,'treatments':[{'id':'base'}]}
+    config={'reference_pool':str(tmp_path),'artwork':[str(art),str(takeoff)],'grounds':[{'material_file':str(g)}],'environments':[str(e)],'scenes':3,'scene_offset':2,'treatments':[{'id':'base'}]}
     path=tmp_path/'config.json';path.write_text(json.dumps(config))
     study=pilot.prepare(path,tmp_path/'study')
     jobs=[j for j in study['jobs'] if j['case']=='ordinary' and j['quality']=='fast']

@@ -98,6 +98,15 @@ def _inspect_pool(output_dir: str | Path) -> dict[str, Any]:
     pool_schema = int(manifest.get("schema_version", 1)) if manifest else None
     mask_archives = 0
     if manifest and summary:
+        family_block = manifest.get("family")
+        declared_classes = (
+            family_block.get("classes")
+            if isinstance(family_block, dict)
+            and isinstance(family_block.get("classes"), list)
+            and family_block.get("classes")
+            and all(isinstance(item, str) and item for item in family_block["classes"])
+            else None
+        )
         target = int(manifest.get("profile", {}).get("run", {}).get("num_images", -1))
         if int(summary.get("accepted_samples", -1)) != len(samples) or (summary.get("status") == "complete" and target != len(samples)):
             findings.append(_finding("SAMPLE_COUNT_DRIFT", "Manifest, summary, and samples.jsonl counts disagree"))
@@ -125,6 +134,30 @@ def _inspect_pool(output_dir: str | Path) -> dict[str, Any]:
                     findings.append(_finding("IMAGE_DECODE_FAILED", f"{type(exc).__name__}: {exc}", str(image_path.relative_to(root))))
                     continue
                 for annotation in sample.get("annotations", []):
+                    if declared_classes is not None:
+                        class_name = annotation.get("class_name")
+                        if not isinstance(class_name, str) or class_name not in declared_classes:
+                            findings.append(
+                                _finding(
+                                    "ANNOTATION_CLASS_INVALID",
+                                    f"Undeclared class {class_name!r}",
+                                    sample.get("sample_id"),
+                                )
+                            )
+                        elif "class_id" in annotation:
+                            class_id = annotation["class_id"]
+                            if (
+                                not isinstance(class_id, int)
+                                or isinstance(class_id, bool)
+                                or class_id != declared_classes.index(class_name)
+                            ):
+                                findings.append(
+                                    _finding(
+                                        "ANNOTATION_CLASS_ID_MISMATCH",
+                                        f"Class ID {class_id!r} does not match class {class_name!r}",
+                                        sample.get("sample_id"),
+                                    )
+                                )
                     x1, y1, x2, y2 = annotation.get("bbox", (-1, -1, -1, -1))
                     if not all(isinstance(value, (int, float)) and not isinstance(value, bool) and math.isfinite(value) for value in (x1, y1, x2, y2)):
                         raise ValueError("Annotation bbox requires four finite coordinates")

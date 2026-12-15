@@ -2,7 +2,7 @@
 
 This file defines the project language. It intentionally describes the domain, not the implementation.
 
-- **Family**: one coherent annotation problem with an ordered class catalog, asset-mapping rules, and geometric policies. A run has exactly one family.
+- **Family**: one coherent annotation problem with an ordered class catalog, asset-mapping rules, and geometric policies. A run has exactly one family. Changing a family's class catalog starts a new generation contract rather than resuming or silently merging incompatible historical pools.
 - **Scene preset**: a reusable description of an environment and its visual conditions, independently of the target annotation family.
 - **Scene mixture**: weighted choices of scene presets used to vary the environmental context across samples.
 - **Composer**: the strict, versioned user configuration that selects subject profiles plus typed inline values and optional ordered appearance effects.

@@ -107,6 +107,8 @@ def train(root, weights, recipe, out):
         "mode",
         "trainer",
     }
+    if args.get("single_cls") or args.get("classes") is not None:
+        raise ValueError("Recipe cannot collapse or filter the snapshot class map")
     if reserved.intersection(args):
         raise ValueError("Recipe overrides adapter-owned settings")
     device = args.get("device", "cpu")
@@ -174,7 +176,10 @@ def train(root, weights, recipe, out):
         best = model.trainer.best
         if best.resolve() != out / "fit/weights/best.pt":
             raise ValueError("Unexpected checkpoint")
+        if model.names != dict(enumerate(data["classes"])):
+            raise ValueError("Trained class map disagrees with the snapshot")
         record.update(
+            classes=data["classes"],
             effective=vars(model.trainer.args),
             best_sha256=digest(best),
             status="complete",

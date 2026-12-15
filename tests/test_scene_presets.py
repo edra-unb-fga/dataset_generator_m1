@@ -63,13 +63,14 @@ def test_prepare_ordinary_jobs_and_validate_every_resolved_setting(tmp_path, mon
     import numpy as np
     from PIL import Image
     from dataset_generator_m1 import blender_pilot as pilot
-    art=tmp_path/'art.png'; Image.fromarray(np.full((12,12,4),255,np.uint8)).save(art)
+    art=tmp_path/'landing-base.png'; Image.fromarray(np.full((12,12,4),255,np.uint8)).save(art)
+    takeoff=tmp_path/'takeoff-base.png'; Image.fromarray(np.full((9,12,3),254,np.uint8)).save(takeoff)
     sha=pilot.digest_file(art)
     monkeypatch.setattr(pilot,'reference_scenes',lambda _: ([{'objects':[{'center':[.5,.5],'fraction':.2,'angle':0,'source_sha256':sha}], 'negative':False,'reference_image':'x'}], {'run_sha256':'x','samples_sha256':'x'}))
     ground=tmp_path/'ground';ground.mkdir();(ground/'color.jpg').write_bytes(b'color')
     g=tmp_path/'ground.json';g.write_text(json.dumps({'asset_id':'ground','license':'CC0-1.0','maps':{'color':{'sha256':pilot.digest_file(ground/'color.jpg')}}}))
     hdr=tmp_path/'sky.hdr';hdr.write_bytes(b'sky');e=tmp_path/'sky.json';e.write_text(json.dumps({'license':'CC0-1.0','path':'sky.hdr','sha256':pilot.digest_file(hdr)}))
-    config={'reference_pool':str(tmp_path),'artwork':[str(art),str(art)],'grounds':[{'material_file':str(g)}], 'environments':[str(e)],'scenes':8,'treatments':[{'id':'base'}], 'environment_geometry_settings':{'min_half_width_m':7,'wall_thickness_m':.2}, 'procedural':load_preset('indoor').model_dump(mode='json')}
+    config={'reference_pool':str(tmp_path),'artwork':[str(art),str(takeoff)],'grounds':[{'material_file':str(g)}], 'environments':[str(e)],'scenes':8,'treatments':[{'id':'base'}], 'environment_geometry_settings':{'min_half_width_m':7,'wall_thickness_m':.2}, 'procedural':load_preset('indoor').model_dump(mode='json')}
     path=tmp_path/'config.json';path.write_text(json.dumps(config));study=pilot.prepare(path,tmp_path/'study')
     assert study['config']['environment_geometry_settings']['min_half_width_m']==7
     assert 'environment_mix' not in study['config']
@@ -126,7 +127,8 @@ def test_balanced_candidate_mixture_validates_catalog_and_samples_chunks(tmp_pat
     from PIL import Image
     from dataset_generator_m1 import blender_pilot as pilot
     candidate=json.loads((catalog().parent/'pilot-balanced-candidate.example.json').read_text())
-    art=tmp_path/'art.png'; Image.fromarray(np.full((12,12,4),255,np.uint8)).save(art)
+    art=tmp_path/'landing-base.png'; Image.fromarray(np.full((12,12,4),255,np.uint8)).save(art)
+    takeoff=tmp_path/'takeoff-base.png'; Image.fromarray(np.full((9,12,3),254,np.uint8)).save(takeoff)
     sha=pilot.digest_file(art)
     monkeypatch.setattr(pilot,'reference_scenes',lambda _: ([{'objects':[{'center':[.5,.5],'fraction':.2,'angle':0,'source_sha256':sha}], 'negative':False,'reference_image':'x'}], {'run_sha256':'x','samples_sha256':'x'}))
     ground=tmp_path/'ground';ground.mkdir();(ground/'color.jpg').write_bytes(b'color')
@@ -137,7 +139,7 @@ def test_balanced_candidate_mixture_validates_catalog_and_samples_chunks(tmp_pat
         directory=tmp_path/asset_id; directory.mkdir(); (directory/'color.jpg').write_bytes(b'color')
         manifest=tmp_path/(asset_id+'.json'); manifest.write_text(json.dumps({'asset_id':asset_id,'license':'CC0-1.0','maps':{'color':{'sha256':pilot.digest_file(directory/'color.jpg')}}}))
         grounds.append({'material_file':str(manifest)})
-    candidate.update(reference_pool=str(tmp_path), artwork=[str(art)]*2, grounds=grounds, environments=[str(e)], scenes=24)
+    candidate.update(reference_pool=str(tmp_path), artwork=[str(art),str(takeoff)], grounds=grounds, environments=[str(e)], scenes=24)
     assert candidate['thickness_metres']==.005
     assert candidate['ground_mapping']['ground_spans']==[.5,1.5]
     with pytest.raises(ValueError, match='ground index'):

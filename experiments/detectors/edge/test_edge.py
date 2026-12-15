@@ -8,6 +8,49 @@ from stage import field_image
 
 
 class Edge(unittest.TestCase):
+    def test_restore_designs_without_reordering(self):
+        from pad_designs import relabel
+
+        a, b = [0.2, 0.3, 0.1, 0.1], [0.8, 0.7, 0.1, 0.1]
+        raw = b"0 .2 .3 .1 .1\n0 .8 .7 .1 .1"
+        self.assertEqual(relabel(raw, [(1, a), (0, b)]), b"1" + raw[1:])
+        self.assertEqual(relabel(b"", []), b"")
+        for objects in [[(1, b), (0, a)], [(1, a)], [(2, a), (0, b)]]:
+            with self.assertRaises(ValueError):
+                relabel(raw, objects)
+
+    def test_wrong_design_is_not_a_match(self):
+        import zipfile
+
+        from score import evaluate
+
+        with zipfile.ZipFile(io.BytesIO(), "w") as z:
+            z.writestr(
+                "pad/snapshot.json", '{"classes":["landing_base","takeoff_base"]}'
+            )
+            z.writestr("pad/labels/val/a.txt", "1 0.5 0.5 0.5 0.5")
+            det = {"xyxy": [25, 25, 75, 75], "score": 0.9}
+            rows = {"pad/images/val/a.jpg": {"shape": [100, 100], "full": [det]}}
+            with self.assertRaisesRegex(ValueError, "design"):
+                evaluate(rows, z, {}, "full")
+            det.update(class_id=0, class_name="landing_base")
+            wrong = evaluate(rows, z, {}, "full")
+            self.assertEqual((wrong["tp"], wrong["fp"]), (0, 1))
+            det.update(class_id=1, class_name="takeoff_base")
+            self.assertEqual(evaluate(rows, z, {}, "full")["tp"], 1)
+
+    def test_legacy_unknown_design_still_scores_localization(self):
+        import zipfile
+
+        from score import evaluate
+
+        with zipfile.ZipFile(io.BytesIO(), "w") as z:
+            z.writestr("pad/snapshot.json", '{"classes":["pad"]}')
+            z.writestr("pad/labels/val/a.txt", "0 0.5 0.5 0.5 0.5")
+            det = {"xyxy": [25, 25, 75, 75], "score": 0.9, "class_id": None}
+            rows = {"pad/images/val/a.jpg": {"shape": [100, 100], "full": [det]}}
+            self.assertEqual(evaluate(rows, z, {}, "full")["tp"], 1)
+
     def test_uniform_inset(self):
         data = io.BytesIO()
         Image.new("RGB", (640, 360), "black").save(data, "PNG")
@@ -56,6 +99,7 @@ class Kit(unittest.TestCase):
                         (model / name).write_bytes(b"fixture")
                         hashes[name] = digest(model / name)
                     spec = {
+                        "classes": [task],
                         "settings": {
                             "format": fmt,
                             "quantize": bits,
@@ -166,7 +210,7 @@ class ExportEvidence(unittest.TestCase):
                 folder,
                 model,
                 {"format": "ncnn", "quantize": 32},
-                {"dataset_sha256": "a" * 64},
+                {"dataset_sha256": "a" * 64, "classes": ["pad"]},
                 weights,
             )
             with patch.dict(

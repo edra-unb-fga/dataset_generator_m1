@@ -36,7 +36,8 @@ def test_prepare_opt_in_mapping_and_material_provenance(tmp_path,monkeypatch):
     import json
     from PIL import Image
     from dataset_generator_m1 import blender_pilot as pilot
-    art=tmp_path/'art.png';Image.fromarray(np.full((12,12,4),255,np.uint8)).save(art);sha=pilot.digest_file(art)
+    art=tmp_path/'landing-base.png';Image.fromarray(np.full((12,12,4),255,np.uint8)).save(art);sha=pilot.digest_file(art)
+    takeoff=tmp_path/'takeoff-base.png';Image.fromarray(np.full((9,12,3),254,np.uint8)).save(takeoff)
     monkeypatch.setattr(pilot,'reference_scenes',lambda _:([{'objects':[{'center':[.5,.5],'fraction':.2,'angle':0,'source_sha256':sha}],'negative':False,'reference_image':'x'}],{'run_sha256':'x','samples_sha256':'x'}))
     grounds=[]
     for i in range(2):
@@ -45,7 +46,7 @@ def test_prepare_opt_in_mapping_and_material_provenance(tmp_path,monkeypatch):
             path=directory/(role+'.jpg');path.write_bytes((str(i)+role).encode());maps[role]={'sha256':pilot.digest_file(path)}
         manifest=tmp_path/f'g{i}.json';manifest.write_text(json.dumps({'asset_id':directory.name,'license':'CC0-1.0','maps':maps}));grounds.append({'material_file':str(manifest)})
     hdr=tmp_path/'sky.hdr';hdr.write_bytes(b'sky');sky=tmp_path/'sky.json';sky.write_text(json.dumps({'license':'CC0-1.0','path':'sky.hdr','sha256':pilot.digest_file(hdr)}))
-    config={'reference_pool':str(tmp_path),'artwork':[str(art),str(art)],'grounds':grounds,'environments':[str(sky)],'scenes':1,'ground_mapping':{},'treatments':[{'id':'base','ground_material':{'mode':'coherent-blend','donor_index':1}}]}
+    config={'reference_pool':str(tmp_path),'artwork':[str(art),str(takeoff)],'grounds':grounds,'environments':[str(sky)],'scenes':1,'ground_mapping':{},'treatments':[{'id':'base','ground_material':{'mode':'coherent-blend','donor_index':1}}]}
     source=tmp_path/'config.json';source.write_text(json.dumps(config));study=pilot.prepare(source,tmp_path/'study')
     job=study['jobs'][0]
     assert .5<=job['ground_spans']<=1.5
@@ -69,7 +70,8 @@ def test_role_aware_map_requirements_before_output(tmp_path,monkeypatch):
     import json
     from PIL import Image
     from dataset_generator_m1 import blender_pilot as pilot
-    art=tmp_path/'art.png';Image.fromarray(np.full((8,8,4),255,np.uint8)).save(art);sha=pilot.digest_file(art)
+    art=tmp_path/'landing-base.png';Image.fromarray(np.full((8,8,4),255,np.uint8)).save(art);sha=pilot.digest_file(art)
+    takeoff=tmp_path/'takeoff-base.png';Image.fromarray(np.full((6,8,3),254,np.uint8)).save(takeoff)
     monkeypatch.setattr(pilot,'reference_scenes',lambda _:([{'objects':[{'center':[.5,.5],'fraction':.2,'angle':0,'source_sha256':sha}],'negative':False,'reference_image':'x'}],{'run_sha256':'x','samples_sha256':'x'}))
     grounds=[]
     for i,roles in enumerate((('color','roughness','normal'),('color',),('color',),('roughness','normal'))):
@@ -79,7 +81,7 @@ def test_role_aware_map_requirements_before_output(tmp_path,monkeypatch):
         manifest=tmp_path/f'g{i}.json';manifest.write_text(json.dumps({'asset_id':directory.name,'license':'CC0-1.0','maps':maps}));grounds.append({'material_file':str(manifest)})
     hdr=tmp_path/'sky.hdr';hdr.write_bytes(b'sky');sky=tmp_path/'sky.json';sky.write_text(json.dumps({'license':'CC0-1.0','path':'sky.hdr','sha256':pilot.digest_file(hdr)}))
     variant={'mode':'rgb-blend-stress','primary_index':0,'donor_index':1}
-    config={'reference_pool':str(tmp_path),'artwork':[str(art),str(art)],'grounds':grounds,'environments':[str(sky)],'scenes':2,'treatments':[{'id':'base','ground_material':variant}]}
+    config={'reference_pool':str(tmp_path),'artwork':[str(art),str(takeoff)],'grounds':grounds,'environments':[str(sky)],'scenes':2,'treatments':[{'id':'base','ground_material':variant}]}
     source=tmp_path/'config.json';source.write_text(json.dumps(config));pilot.prepare(source,tmp_path/'rgb')
     variant.update(mode='donor-mismatch-stress',primary_index=2,donor_index=3)
     source.write_text(json.dumps(config));pilot.prepare(source,tmp_path/'mismatch')

@@ -206,3 +206,83 @@ def test_repository_detection_export_rounding_at_borders(tmp_path, box):
     (root/'labels/test/edge.txt').write_text('0 0 0.5 0.1 0.2')
     with pytest.raises(ValueError, match='outside'):
         _from_export(root, {'split':'test'}, root)
+
+
+def test_two_class_pad_and_historical_one_class_pad_evaluation(tmp_path):
+    from helpers import write_derived_composer
+    from test_pad_workflow import _write_historical_one_class_pad_pool
+    from dataset_generator_m1.config import load_profile
+    from dataset_generator_m1.generator import generate_pool, GenerationOptions
+    from dataset_generator_m1.exporter import export_pools, ExportOptions
+
+    config = write_derived_composer(tmp_path, "landing-pad", {
+        "run": {"num_images": 4, "max_candidate_attempts": 5},
+        "output": {"image_size": [96, 96], "image_format": "png"},
+        "sampling": {"instances_per_image": [2, 2], "foreground_size": [0.18, 0.18], "count_policy": "require-count"},
+        "background_mixing": {"recipe_weights": {"direct": 1.0}},
+        "reporting": {"qa_samples": 0},
+    })
+    two_class_pool = tmp_path / "two-class-pool"
+    assert generate_pool(load_profile(config), two_class_pool, GenerationOptions(display="quiet"))["status"] == "complete"
+    pool_samples = [json.loads(line) for line in (two_class_pool / "samples.jsonl").read_text(encoding="utf-8").splitlines()]
+    expected_cat_ids = [ann["class_id"] for sample in pool_samples for ann in sample["annotations"]]
+    assert set(expected_cat_ids) == {0, 1}
+
+    pool_manifest = tmp_path / "two-class-pool-manifest.json"
+    pool_manifest.write_text(json.dumps({
+        "schema_version": 1, "format": "pool", "source": str(two_class_pool),
+        "domain": "synthetic", "role": "regression", "annotation_semantics": "visible",
+    }), encoding="utf-8")
+    prepared_pool = prepare_dataset(pool_manifest, tmp_path / "prepared-two-class-pool")
+    assert prepared_pool["ground_truth"]["categories"] == [
+        {"id": 0, "name": "landing_base"},
+        {"id": 1, "name": "takeoff_base"},
+    ]
+    assert [a["category_id"] for a in prepared_pool["ground_truth"]["annotations"]] == expected_cat_ids
+
+    export_pools([two_class_pool], tmp_path / "two-class-export", ExportOptions(task="segmentation", splits={"test": 1.0}))
+    export_manifest = tmp_path / "two-class-export-manifest.json"
+    export_manifest.write_text(json.dumps({
+        "schema_version": 1, "format": "yolo-export", "source": "two-class-export",
+        "domain": "synthetic", "role": "regression", "annotation_semantics": "visible",
+        "split": "test", "pool_bindings": {"pool-000": "two-class-pool"},
+    }), encoding="utf-8")
+    prepared_export = prepare_dataset(export_manifest, tmp_path / "prepared-two-class-export")
+    assert prepared_export["ground_truth"]["categories"] == [
+        {"id": 0, "name": "landing_base"},
+        {"id": 1, "name": "takeoff_base"},
+    ]
+    def score_oracle(prepared_dir: Path, prepared_data: dict, name: str):
+        preds = [
+            {**{k: a[k] for k in ("image_id", "category_id", "bbox", "segmentation")}, "score": 0.99}
+            for a in prepared_data["ground_truth"]["annotations"]
+        ]
+        (tmp_path / f"{name}-preds.json").write_text(json.dumps(preds), encoding="utf-8")
+        manifest_file = tmp_path / f"{name}-manifest.json"
+        manifest_file.write_text(json.dumps({
+            "schema_version": 1,
+            "dataset_sha256": prepared_data["dataset_sha256"],
+            "image_ids": [img["id"] for img in prepared_data["ground_truth"]["images"]],
+            "predictions": f"{name}-preds.json",
+        }), encoding="utf-8")
+        return score_dataset(prepared_dir, manifest_file, tmp_path / name)
+
+    two_class_score = score_oracle(tmp_path / "prepared-two-class-export", prepared_export, "two-class-score")
+    assert two_class_score["tasks"]["segm"]["metrics"]["AP"] == pytest.approx(1.0)
+    assert [row["name"] for row in two_class_score["tasks"]["segm"]["per_class"]] == ["landing_base", "takeoff_base"]
+    assert all(row["AP"] == pytest.approx(1.0) for row in two_class_score["tasks"]["segm"]["per_class"])
+
+    hist_pool = tmp_path / "historical-pad-pool"
+    _write_historical_one_class_pad_pool(hist_pool, schema_version=2)
+    hist_manifest = tmp_path / "historical-manifest.json"
+    hist_manifest.write_text(json.dumps({
+        "schema_version": 1, "format": "pool", "source": str(hist_pool),
+        "domain": "synthetic", "role": "regression", "annotation_semantics": "visible",
+    }), encoding="utf-8")
+    prepared_hist = prepare_dataset(hist_manifest, tmp_path / "prepared-hist")
+    assert prepared_hist["ground_truth"]["categories"] == [{"id": 0, "name": "pad"}]
+    hist_score = score_oracle(tmp_path / "prepared-hist", prepared_hist, "hist-score")
+    assert hist_score["tasks"]["segm"]["metrics"]["AP"] == pytest.approx(1.0)
+
+    with pytest.raises(ValueError, match="incompatible"):
+        compare_scores(tmp_path / "hist-score", tmp_path / "two-class-score", tmp_path / "bad-compare")

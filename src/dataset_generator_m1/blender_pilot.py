@@ -20,6 +20,29 @@ from .scene_presets import Preset, sample as sample_preset, stream as preset_str
 from .ground_material import GroundMapping, GroundMaterial, sample_spans, required_maps
 
 
+PAD_CATEGORIES = (
+    {'id': 0, 'name': 'landing_base'},
+    {'id': 1, 'name': 'takeoff_base'},
+)
+LEGACY_PAD_CATEGORIES = (
+    {'id': 1, 'name': 'pad'},
+)
+PAD_CLASS_IDS = {item['name']: item['id'] for item in PAD_CATEGORIES}
+PAD_CLASS_NAMES = {item['id']: item['name'] for item in PAD_CATEGORIES}
+PAD_ARTWORK_CLASSES = {
+    'landing-base.png': (0, 'landing_base'),
+    'takeoff-base.png': (1, 'takeoff_base'),
+}
+
+
+def _pad_class_from_asset(value):
+    """Map canonical pad artwork basenames to (category_id, class_name), else None."""
+    if value is None or not isinstance(value, (str, Path)):
+        return None
+    name = Path(str(value).replace('\\', '/')).name
+    return PAD_ARTWORK_CLASSES.get(name)
+
+
 class Strict(BaseModel):
     model_config = ConfigDict(extra='forbid', frozen=True, allow_inf_nan=False)
 
@@ -317,6 +340,7 @@ def load_config(path, *, procedural=None):
 
 def reference_scenes(pool):
     from .inspection import inspect_pool
+    pool=Path(pool)
     inspection=inspect_pool(pool)
     if inspection['status']!='valid':
         findings='; '.join(f"{item.get('code','UNKNOWN')}: {item.get('message','')}" for item in inspection.get('findings',[]))
@@ -324,18 +348,56 @@ def reference_scenes(pool):
     run=json.loads((pool/'run.json').read_text())
     if run.get('family',{}).get('name')!='landing-pad':
         raise ValueError('Reference must be a landing-pad pool')
+    family_classes=run.get('family',{}).get('classes')
+    if family_classes==['landing_base','takeoff_base']:
+        mode='canonical'
+    elif family_classes==['pad']:
+        mode='legacy'
+    else:
+        raise ValueError('Reference landing-pad pool must declare canonical [landing_base, takeoff_base] or historical [pad] classes')
     rows=[json.loads(v) for v in (pool/'samples.jsonl').read_text().splitlines() if v]
     if not rows:raise ValueError('A nonempty pinned2D reference pool is required')
-    scenes=[];widths=[];counts=[]
+    scenes=[];widths=[];counts=[];hash_to_class={}
     for row in rows:
         objects=[]
         for a in row['annotations']:
-            if a['class_name']!='pad':raise ValueError('Blender pilot reference must use pad annotations')
+            source_sha=a.get('source_content_hash')
+            if not isinstance(source_sha,str) or not source_sha:
+                raise ValueError('Reference annotation missing source_content_hash')
+            source_asset=a.get('source_asset')
+            class_name=a.get('class_name')
+            class_id=a.get('class_id')
+            asset_class=_pad_class_from_asset(source_asset)
+            if mode=='canonical':
+                if class_name not in PAD_CLASS_IDS:
+                    raise ValueError(f'Unknown canonical pad class {class_name!r}')
+                expected_id=PAD_CLASS_IDS[class_name]
+                resolved_name=class_name
+                if 'class_id' in a and (type(class_id) is not int or class_id!=expected_id):
+                    raise ValueError(f'Reference annotation class_id {class_id!r} disagrees with class_name {class_name!r}')
+                if source_asset is not None:
+                    if asset_class is None:
+                        raise ValueError(f'Reference pad asset {source_asset!r} does not identify landing-base.png or takeoff-base.png')
+                    if asset_class!=(expected_id,resolved_name):
+                        raise ValueError(f'Reference pad asset {source_asset!r} disagrees with annotation class {resolved_name!r}')
+            else:
+                if class_name!='pad':
+                    raise ValueError('Historical landing-pad reference must use pad annotations')
+                if 'class_id' in a and (type(class_id) is not int or class_id!=0):
+                    raise ValueError('Historical landing-pad reference annotation must use class_id 0')
+                if asset_class is None:
+                    raise ValueError(f'Historical pad reference cannot be mapped to landing_base or takeoff_base from asset identity: {source_asset!r}')
+                expected_id,resolved_name=asset_class
+            if source_sha in hash_to_class and hash_to_class[source_sha]!=(expected_id,resolved_name):
+                raise ValueError('Reference pool maps the same artwork content hash to multiple pad classes')
+            hash_to_class[source_sha]=(expected_id,resolved_name)
             cx,cy,w,h=a['normalized_bbox']
             widths.append(w)
             objects.append({'center':[cx,cy], 'fraction':w,
                             'angle':a.get('sampled_rotation_degrees',0),
-                            'source_sha256':a['source_content_hash']})
+                            'source_sha256':source_sha,
+                            'category_id':expected_id,
+                            'class_name':resolved_name})
         if len(objects)>6:raise ValueError('This bounded pilot supports at most6 pads per scene')
         counts.append(len(objects))
         scenes.append({'objects':objects,'negative':row.get('intentional_negative',False),
@@ -343,7 +405,7 @@ def reference_scenes(pool):
     if not widths:raise ValueError('Reference pool needs positive pad scenes')
     return scenes,{'samples_sha256':digest_file(pool/'samples.jsonl'),'run_sha256':digest_file(pool/'run.json'),
                    'target_width_fraction_quantiles':np.quantile(widths,[.1,.5,.9]).tolist(),
-                   'counts':counts,'images':len(rows)}
+                   'counts':counts,'images':len(rows),'source_family_classes':list(family_classes)}
 
 
 def prepare(config_path,output,*,bag_library=None,bag_policy=None,expanded=False):
@@ -353,6 +415,18 @@ def prepare(config_path,output,*,bag_library=None,bag_policy=None,expanded=False
     execution_catalog=load_catalog(config.execution_policy).model_dump(mode='json')
     if config.execution_profile!='auto' and config.execution_profile not in {p['id'] for p in execution_catalog['profiles']}:raise ValueError('Unknown execution profile')
     scenes,reference=reference_scenes(config.reference_pool)
+    scenes=[{**scene,'objects':[dict(obj) for obj in scene['objects']]} for scene in scenes]
+    ref_classes_by_hash={}
+    for scene in scenes:
+        for obj in scene['objects']:
+            if 'category_id' in obj or 'class_name' in obj:
+                cat_id=obj.get('category_id'); cls_name=obj.get('class_name')
+                if type(cat_id) is not int or cat_id not in PAD_CLASS_NAMES or cls_name!=PAD_CLASS_NAMES[cat_id]:
+                    raise ValueError('Reference object has invalid or incomplete pad class identity')
+                sha=obj['source_sha256']
+                if sha in ref_classes_by_hash and ref_classes_by_hash[sha]!=(cat_id,cls_name):
+                    raise ValueError('Reference pool maps the same artwork content hash to multiple pad classes')
+                ref_classes_by_hash[sha]=(cat_id,cls_name)
     assets=[];grounds=[]
     for g in config.grounds:
         record=json.loads(g.material_file.read_text())
@@ -381,18 +455,49 @@ def prepare(config_path,output,*,bag_library=None,bag_policy=None,expanded=False
         if digest_file(hdr)!=record['sha256']:
             raise ValueError('Environment hash mismatch')
         environments.append(str(hdr.resolve()));assets.append({'kind':'environment','manifest':record})
+    relocated_bundle=config.input_bundle_identity is not None
     artwork=[]
     for file in config.artwork:
         with Image.open(file) as image:
             aspect=image.height/image.width
             if np.asarray(image.convert('RGBA'))[:,:,3].min()!=255:
                 raise ValueError('Pilot artwork must be an opaque complete panel')
-        artwork.append({'path':str(file),'sha256':digest_file(file),'aspect':aspect})
-    by_hash={item['sha256']:index for index,item in enumerate(artwork)}
+        sha=digest_file(file)
+        file_class=_pad_class_from_asset(file)
+        ref_class=ref_classes_by_hash.get(sha)
+        if not relocated_bundle and file_class is None:
+            raise ValueError(f'Pilot artwork must identify landing-base.png or takeoff-base.png: {file.name}')
+        if file_class is not None and ref_class is not None and file_class!=ref_class:
+            raise ValueError(f'Pilot artwork {file.name} disagrees with reference class {ref_class[1]!r}')
+        resolved_class=file_class or ref_class
+        entry={'path':str(file),'sha256':sha,'aspect':aspect}
+        if resolved_class is not None:
+            entry['category_id'],entry['class_name']=resolved_class
+        artwork.append(entry)
+    by_hash={}
+    for index,item in enumerate(artwork):
+        if item['sha256'] in by_hash:
+            raise ValueError('Pilot artwork files must have distinct content hashes')
+        by_hash[item['sha256']]=index
+    resolved_classes=[item['category_id'] for item in artwork if 'category_id' in item]
+    if len(resolved_classes)!=len(set(resolved_classes)):
+        raise ValueError('Pilot artwork must not duplicate a pad class')
+    if not relocated_bundle and set(resolved_classes)!=set(PAD_CLASS_NAMES):
+        raise ValueError('Pilot artwork must include both landing-base.png and takeoff-base.png')
     for scene in scenes:
         for obj in scene['objects']:
             if obj['source_sha256'] not in by_hash:raise ValueError('Reference artwork revision differs from the physical pilot')
-            obj['artwork_index']=by_hash[obj['source_sha256']]
+            art_index=by_hash[obj['source_sha256']]
+            art=artwork[art_index]
+            if 'category_id' not in art or 'class_name' not in art:
+                raise ValueError('Matched pilot artwork lacks a validated pad class identity')
+            if 'category_id' in obj or 'class_name' in obj:
+                if (obj.get('category_id'),obj.get('class_name'))!=(art['category_id'],art['class_name']):
+                    raise ValueError('Reference object class disagrees with matched pilot artwork identity')
+            else:
+                obj['category_id']=art['category_id']
+                obj['class_name']=art['class_name']
+            obj['artwork_index']=art_index
     config_data=config.model_dump(mode='json')
     if config.environment_mix is None:
         config_data.pop('environment_mix')
@@ -483,11 +588,11 @@ def prepare(config_path,output,*,bag_library=None,bag_policy=None,expanded=False
         if positive is not None:first={**first,'scene':positive}
     for case in (() if config.procedural is not None else ('negative','clipped','occluded','fully-hidden','overlap','closeup')):
         scene=dict(first['scene'])
-        scene['objects']=[] if case=='negative' else list(scene['objects'][:2])
+        scene['objects']=[] if case=='negative' else [dict(obj) for obj in scene['objects'][:2]]
         if case=='overlap' and scene['objects']:
             # Two identical panels with a half-width offset retain visible support
             # for both while intentionally overlapping in the vertical stack.
-            scene['objects']=[scene['objects'][0],dict(scene['objects'][0])]
+            scene['objects']=[dict(scene['objects'][0]),dict(scene['objects'][0])]
         scene['negative']=case=='negative'
         jobs.append({**first,'id':'diagnostic-'+case,'case':case,'scene':scene,'benchmark':False})
     jobs.sort(key=lambda j:(j['quality']!='fast',j['scene_index']))
@@ -506,7 +611,7 @@ def prepare(config_path,output,*,bag_library=None,bag_policy=None,expanded=False
     if bag_library is not None:
         from .bag_pilot import plan_jobs
         catalog = json.loads((bag_library/'catalog.json').read_text())
-        if catalog['library'] != 'lipobags.blend' or catalog['schema_version'] != 1 or artwork[0]['aspect'] != 1:
+        if catalog['library'] != 'lipobags.blend' or catalog['schema_version'] != 1 or artwork[0]['aspect'] != 1 or artwork[0].get('class_name') != 'landing_base':
             raise ValueError('Requires baked Lipobag v1 and square landing artwork first')
         if digest_file(bag_library/catalog['library']) != catalog['sha256']:
             raise ValueError('Baked asset hash mismatch')
@@ -516,6 +621,8 @@ def prepare(config_path,output,*,bag_library=None,bag_policy=None,expanded=False
                      'experiments/blenderproc/bag_scene.py'):
             contract['harness_sources'][name] = digest_file(source_root/name)
         plan_jobs(jobs, config.seed, catalog['variants'], artwork[0]['sha256'], bag_policy, expanded, resolution=config.resolution)
+    else:
+        contract['categories']=[dict(item) for item in PAD_CATEGORIES]
     # Prepare maps in a disposable directory; publish only after the full contract is sealed.
     with tempfile.TemporaryDirectory() as map_temp:
         from .wear_materials import prepare_wear_maps
@@ -564,22 +671,88 @@ def mask_box(mask):
     return [int(xs.min()),int(ys.min()),int(xs.max()+1-xs.min()),int(ys.max()+1-ys.min())]
 
 
-def annotation_rows(visible,full,image_id,first_id=1,original_indices=None):
+def annotation_rows(visible,full,image_id,first_id=1,original_indices=None,category_ids=None):
     if visible.shape!=full.shape or visible.ndim!=3:raise ValueError('Matching NxHxW masks required')
     if original_indices is not None and len(original_indices)!=len(visible):raise ValueError('Survivor identity count does not match masks')
+    if category_ids is not None:
+        if len(category_ids)!=len(visible):raise ValueError('Category identity count does not match masks')
+        if any(type(cat_id) is not int or cat_id not in PAD_CLASS_NAMES for cat_id in category_ids):
+            raise ValueError('Unknown pad category_id')
     result={'visible':[],'full':[]};next_id=first_id
     for instance,(v,f) in enumerate(zip(visible.astype(bool),full.astype(bool))):
         if np.any(v&~f):raise ValueError('Visible mask exceeds full support')
         support=float(v.sum()/f.sum()) if f.any() else 0
         if 0<support<.25:raise ValueError('below-visible-support-floor')
         if not v.any():continue
+        category_id=category_ids[instance] if category_ids is not None else 1
         for semantics,mask in (('visible',v),('full',f)):
-            result[semantics].append({'id':next_id,'image_id':image_id,'category_id':1,'instance_id':instance,
+            result[semantics].append({'id':next_id,'image_id':image_id,'category_id':category_id,'instance_id':instance,
                 'bbox':mask_box(mask),'area':int(mask.sum()),'iscrowd':0,'segmentation':mask_rle(mask),
                 'visible_support_fraction':support,
                 'original_instance_id':original_indices[instance] if original_indices is not None else instance})
         next_id+=1
     return result
+
+
+def _study_categories(study):
+    contract=study['contract']
+    if 'categories' in contract:
+        expected=[dict(c) for c in PAD_CATEGORIES]
+        if contract['categories']!=expected:
+            raise ValueError('Unsupported study pad categories')
+        return expected,True
+    artwork=study.get('artwork')
+    if isinstance(artwork,list) and any(isinstance(item,dict) and ('category_id' in item or 'class_name' in item) for item in artwork):
+        raise ValueError('Study has per-object pad classes without declared contract categories')
+    for job in study.get('jobs',[]):
+        objects=job.get('scene',{}).get('objects',[])
+        if isinstance(objects,list) and any(isinstance(obj,dict) and ('category_id' in obj or 'class_name' in obj) for obj in objects):
+            raise ValueError('Study has per-object pad classes without declared contract categories')
+    return [dict(c) for c in LEGACY_PAD_CATEGORIES],False
+
+
+def _scene_category_ids(study,job,row,mask_count,is_canonical):
+    if not is_canonical:
+        return None
+    objects=job.get('scene',{}).get('objects')
+    if not isinstance(objects,list):
+        raise ValueError('Canonical pad study job requires scene objects list')
+    retained=(row.get('placement_diagnostics') or {}).get('retained_original_indices')
+    if retained is not None:
+        if not isinstance(retained,list) or len(retained)!=mask_count:
+            raise ValueError('Survivor identity count does not match masks')
+        indices=retained
+    else:
+        if len(objects)!=mask_count:
+            raise ValueError('Planned object count does not match masks')
+        indices=list(range(mask_count))
+    if any(type(index) is not int or not 0<=index<len(objects) for index in indices) or len(set(indices))!=len(indices):
+        raise ValueError('Invalid retained object index')
+    artwork=study.get('artwork')
+    category_ids=[]
+    for orig_index in indices:
+        planned=objects[orig_index]
+        if not isinstance(planned,dict):
+            raise ValueError('Planned pad object must be an object')
+        cat_id=planned.get('category_id'); cls_name=planned.get('class_name')
+        if type(cat_id) is not int or cat_id not in PAD_CLASS_NAMES or cls_name!=PAD_CLASS_NAMES[cat_id]:
+            raise ValueError('Planned pad object lacks valid canonical class identity')
+        if isinstance(artwork,list) and 'artwork_index' in planned:
+            art_index=planned['artwork_index']
+            if type(art_index) is not int or not 0<=art_index<len(artwork):
+                raise ValueError('Planned pad artwork_index out of range')
+            art=artwork[art_index]
+            if 'source_sha256' in planned and art.get('sha256')!=planned['source_sha256']:
+                raise ValueError('Planned pad source_sha256 disagrees with artwork record')
+            if 'category_id' in art or 'class_name' in art:
+                if (art.get('category_id'),art.get('class_name'))!=(cat_id,cls_name):
+                    raise ValueError('Planned pad class disagrees with artwork class identity')
+            else:
+                asset_class=_pad_class_from_asset(art.get('path'))
+                if asset_class is not None and asset_class!=(cat_id,cls_name):
+                    raise ValueError('Planned pad class disagrees with artwork asset path')
+        category_ids.append(cat_id)
+    return category_ids
 
 
 def load_study(root):
@@ -629,21 +802,25 @@ def _export_coco(root):
     root=Path(root).resolve();study=load_study(root)
     if 'bag_library' in study['contract']:
         raise ValueError('Lipobag masks must use the OBB exporter, not pad categories')
+    categories,is_canonical=_study_categories(study)
     images=[];annotations={'visible':[],'full':[]};metadata={};next_id=1
     diagnostic_images=[];diagnostic_annotations={'visible':[],'full':[]};diagnostic_metadata={};diagnostic_next_id=1
     for image_id,(job,path,row) in enumerate(completed_outputs(root,study),1):
         if row['status']!='accepted':continue
+        retained=(row.get('placement_diagnostics') or {}).get('retained_original_indices')
+        with np.load(path/'masks.npz',allow_pickle=False) as masks:
+            visible=masks['visible'];full=masks['full']
+        if visible.shape!=full.shape or visible.ndim!=3:
+            raise ValueError('Matching NxHxW masks required')
+        category_ids=_scene_category_ids(study,job,row,len(visible),is_canonical)
+        converted=annotation_rows(visible,full,image_id,diagnostic_next_id if job.get('case')=='overlap' else next_id,retained,category_ids=category_ids)
         if job.get('case')=='overlap':
-            with np.load(path/'masks.npz',allow_pickle=False) as masks:
-                converted=annotation_rows(masks['visible'],masks['full'],image_id,diagnostic_next_id,row.get('placement_diagnostics',{}).get('retained_original_indices'))
             diagnostic_next_id+=len(converted['visible'])
             with Image.open(path/'rgb.png') as image:width,height=image.size
             diagnostic_images.append({'id':image_id,'file_name':str((path/'rgb.png').relative_to(root)), 'width':width,'height':height})
             for semantics in diagnostic_annotations:diagnostic_annotations[semantics].extend(converted[semantics])
             diagnostic_metadata[str(image_id)]={'purpose':'stacked-panel diagnostic only; excluded from training exports','conditions':job,'render_evidence':row}
             continue
-        with np.load(path/'masks.npz',allow_pickle=False) as masks:
-            converted=annotation_rows(masks['visible'],masks['full'],image_id,next_id,row.get('placement_diagnostics',{}).get('retained_original_indices'))
         next_id+=len(converted['visible'])
         if not converted['visible'] and not job['scene']['negative']:raise ValueError('Accidental empty positive')
         with Image.open(path/'rgb.png') as image:width,height=image.size
@@ -656,7 +833,7 @@ def _export_coco(root):
     atomic_json(root/'diagnostic-overlap-metadata.json',diagnostic_metadata)
     for semantics in diagnostic_annotations:
         atomic_json(root/f'diagnostic-overlap-coco-{semantics}.json',{'images':diagnostic_images,'annotations':diagnostic_annotations[semantics],
-                    'categories':[{'id':1,'name':'pad'}], 'purpose':'diagnostic only; excluded from ordinary exports'})
+                    'categories':categories, 'purpose':'diagnostic only; excluded from ordinary exports'})
     if not images:
         result={'images':0,'instances':0,'diagnostic_images':len(diagnostic_images),'export_seconds':monotonic()-export_started}
         atomic_json(root/'coco-export.json',result)
@@ -664,7 +841,7 @@ def _export_coco(root):
     atomic_json(root/'metadata.json',metadata)
     for semantics in annotations:
         atomic_json(root/f'coco-{semantics}.json',{'images':images,'annotations':annotations[semantics],
-                    'categories':[{'id':1,'name':'pad'}]})
+                    'categories':categories})
         atomic_json(root/f'evaluation-{semantics}.json',{'schema_version':1,'format':'coco','domain':'synthetic',
             'role':'development','annotation_semantics':semantics,'source':'.',
             'ground_truth':f'coco-{semantics}.json','images_root':'.','metadata_file':'metadata.json',

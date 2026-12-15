@@ -42,6 +42,8 @@ def build(root):
                     [s for s in data["samples"] if s["split"] == "train"]
                 ):
                     raise ValueError("Calibration mismatch")
+            if spec.get("classes") != data["classes"]:
+                raise ValueError("Export class map mismatch")
             spec["settings"].pop("data", None)
             expected = {".tflite"} if fmt == "litert8" else {".bin", ".param"}
             if {Path(f).suffix for f in spec["hashes"]} != expected or len(

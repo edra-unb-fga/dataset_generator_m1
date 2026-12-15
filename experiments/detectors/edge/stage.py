@@ -1,13 +1,14 @@
 """Build a reproducible Pi development subset. Run from project root."""
 
+import argparse
 import hashlib
 import io
 import json
 import random
-import sys
 import zipfile
 from pathlib import Path
 
+from pad_designs import CLASSES
 from PIL import Image, ImageDraw
 from vision_runs import snapshot
 from vision_runs.storage import output_root
@@ -28,7 +29,24 @@ def field_image(source):
     return buf.getvalue()
 
 
-def build(out):
+def build(out, designs, checkpoint):
+    if designs is None:
+        archives = pad
+        classes = ["pad"]
+        checkpoint = pad / "results/best.pt"
+    else:
+        archives = designs
+        classes = CLASSES
+        manifest = json.loads((archives / "designs.json").read_text())
+        if manifest["classes"] != classes:
+            raise ValueError("Invalid pad class order")
+        for name in ("real.zip", "physical.zip", "planar.zip"):
+            with (archives / name).open("rb") as stream:
+                if (
+                    hashlib.file_digest(stream, "sha256").hexdigest()
+                    != manifest["archives"][name]["sha256"]
+                ):
+                    raise ValueError("Pad archive mismatch")
     out.mkdir(parents=True, exist_ok=True)
     rng = random.Random(131226)
     families = json.loads((pad / "real.json").read_text())
@@ -36,11 +54,11 @@ def build(out):
         (
             "pad",
             [
-                (pad / "real.zip", 512),
-                (pad / "physical.zip", 320),
-                (pad / "planar.zip", 320),
+                (archives / "real.zip", 512),
+                (archives / "physical.zip", 320),
+                (archives / "planar.zip", 320),
             ],
-            pad / "results/best.pt",
+            checkpoint,
         ),
         (
             "bag",
@@ -91,7 +109,11 @@ def build(out):
                             )
                             dest.writestr(f"{task}/images/{split}/{stem}.jpg", image)
                             dest.writestr(f"{task}/labels/{split}/{stem}.txt", labels)
-            record = snapshot("detect" if task == "pad" else "obb", [task], rows)
+            record = snapshot(
+                "detect" if task == "pad" else "obb",
+                classes if task == "pad" else [task],
+                rows,
+            )
             dest.writestr(task + "/snapshot.json", json.dumps(record))
             (out / f"{task}.json").write_text(json.dumps(record))
             print(task, len(rows), record["dataset_sha256"])
@@ -102,4 +124,13 @@ def build(out):
 
 
 if __name__ == "__main__":
-    build(Path(sys.argv[1]))
+    parser = argparse.ArgumentParser()
+    parser.add_argument("out", type=Path)
+    mode = parser.add_mutually_exclusive_group(required=True)
+    mode.add_argument("--legacy-single-pad", action="store_true")
+    mode.add_argument("--designs", type=Path)
+    parser.add_argument("--pad-checkpoint", type=Path)
+    args = parser.parse_args()
+    if bool(args.designs) != bool(args.pad_checkpoint):
+        parser.error("Use --designs and --pad-checkpoint together")
+    build(args.out, args.designs, args.pad_checkpoint)

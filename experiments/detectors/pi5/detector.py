@@ -1,4 +1,4 @@
-"""Single-class Ultralytics raw heads, with no training dependencies."""
+"""Ultralytics raw detection and OBB heads, with no training dependencies."""
 
 import hashlib
 import math
@@ -7,6 +7,10 @@ from time import monotonic_ns
 
 import cv2
 import numpy as np
+
+PAD_CLASSES = ("landing_base", "takeoff_base")
+LEGACY_PAD_CLASS = "pad"
+TASK_CHANNELS = {"pad": (5, 6), "bag": (6,)}
 
 
 def letterbox(frame, size):
@@ -50,6 +54,59 @@ def rotated_iou(a, b):
     return intersection / (math.prod(a[1]) + math.prod(b[1]) - intersection)
 
 
+def _prepare_raw(raw, task, size):
+    if task not in TASK_CHANNELS:
+        raise ValueError(f"Unsupported task: {task}")
+    if size <= 0 or size % 32:
+        raise ValueError(f"Expected positive stride-32 size, got {size}")
+    allowed = TASK_CHANNELS[task]
+    anchors = sum((size // stride) ** 2 for stride in (8, 16, 32))
+    raw = np.asarray(raw)
+    if raw.ndim == 3 and raw.shape[0] == 1:
+        raw = raw[0]
+    if raw.ndim == 2 and raw.shape[1] == anchors and raw.shape[0] in allowed:
+        raw = raw.T
+    if raw.ndim != 2 or raw.shape[0] != anchors or raw.shape[1] not in allowed:
+        expected = allowed[0] if len(allowed) == 1 else " or ".join(map(str, allowed))
+        raise ValueError(
+            f"Expected {anchors} anchors with {expected} raw channels, got {raw.shape}"
+        )
+    if not np.isfinite(raw).all():
+        raise ValueError("Non-finite output")
+    return raw
+
+
+def _transform_boxes(boxes, size, transform, origin, normalized):
+    gain, left, top = transform
+    if normalized:
+        boxes *= size
+    boxes[:, :2] -= (left, top)
+    boxes /= gain
+    boxes[:, :2] += origin
+    return boxes
+
+
+def _nms_pad(boxes, scores, class_ids, conf, iou, two_class):
+    if not two_class:
+        return np.asarray(
+            cv2.dnn.NMSBoxes(boxes.tolist(), scores.tolist(), conf, iou),
+            dtype=int,
+        ).ravel()[:300]
+    kept = []
+    for cls_id in range(len(PAD_CLASSES)):
+        idx = np.flatnonzero(class_ids == cls_id)
+        if not len(idx):
+            continue
+        sub = cv2.dnn.NMSBoxes(boxes[idx].tolist(), scores[idx].tolist(), conf, iou)
+        kept_idx = np.asarray(sub, dtype=int).ravel()
+        if len(kept_idx):
+            kept.append(idx[kept_idx])
+    if not kept:
+        return np.empty(0, dtype=int)
+    keep = np.concatenate(kept)
+    return keep[np.argsort(-scores[keep], kind="stable")][:300]
+
+
 def decode(
     raw,
     task,
@@ -61,39 +118,47 @@ def decode(
     iou=0.7,
     normalized=False,
 ):
-    channels = 6 if task == "bag" else 5
-    anchors = sum((size // stride) ** 2 for stride in (8, 16, 32))
-    if raw.ndim == 3 and raw.shape[0] == 1:
-        raw = raw[0]
-    if raw.shape == (channels, anchors):
-        raw = raw.T
-    if raw.shape != (anchors, channels):
-        raise ValueError(
-            f"Expected {anchors} anchors with {channels} raw channels, got {raw.shape}"
-        )
-    if not np.isfinite(raw).all():
-        raise ValueError("Non-finite output")
+    raw = _prepare_raw(raw, task, size)
+    if task == "pad":
+        two_class = raw.shape[1] == 4 + len(PAD_CLASSES)
+        if two_class:
+            class_scores = raw[:, 4:]
+            class_ids = np.argmax(class_scores, axis=1)
+            scores = class_scores[np.arange(len(raw)), class_ids]
+        else:
+            class_ids = None
+            scores = raw[:, 4]
+        mask = (scores > conf) & (raw[:, 2] > 0) & (raw[:, 3] > 0)
+        boxes = raw[mask, :4].astype(np.float32)
+        if not len(boxes):
+            return []
+        scores = scores[mask].astype(np.float32)
+        if two_class:
+            class_ids = class_ids[mask]
+        _transform_boxes(boxes, size, transform, origin, normalized)
+        boxes[:, :2] -= boxes[:, 2:4] / 2
+        keep = _nms_pad(boxes, scores, class_ids, conf, iou, two_class)
+        result = []
+        h, w = shape[:2]
+        for i in keep.tolist():
+            x, y, bw, bh = boxes[i].tolist()
+            box = [max(0, x), max(0, y), min(w, x + bw), min(h, y + bh)]
+            if box[2] > box[0] and box[3] > box[1]:
+                cls_id = int(class_ids[i]) if two_class else None
+                cls_name = PAD_CLASSES[cls_id] if two_class else LEGACY_PAD_CLASS
+                result.append(
+                    {
+                        "xyxy": box,
+                        "score": float(scores[i]),
+                        "class_id": cls_id,
+                        "class_name": cls_name,
+                    }
+                )
+        return result
     rows = raw[(raw[:, 4] > conf) & (raw[:, 2] > 0) & (raw[:, 3] > 0)].astype(
         np.float32
     )
-    gain, left, top = transform
-    if normalized:
-        rows[:, :4] *= size
-    rows[:, :2] -= (left, top)
-    rows[:, :4] /= gain
-    rows[:, :2] += origin
-    if task == "pad":
-        rows[:, :2] -= rows[:, 2:4] / 2
-        keep = cv2.dnn.NMSBoxes(rows[:, :4].tolist(), rows[:, 4].tolist(), conf, iou)
-        result = []
-        h, w = shape[:2]
-        for x, y, bw, bh, score in rows[
-            np.asarray(keep, dtype=int).ravel()[:300]
-        ].tolist():
-            box = [max(0, x), max(0, y), min(w, x + bw), min(h, y + bh)]
-            if box[2] > box[0] and box[3] > box[1]:
-                result.append({"xyxy": box, "score": score})
-        return result
+    rows[:, :4] = _transform_boxes(rows[:, :4], size, transform, origin, normalized)
     result, kept = [], []
     for x, y, w, h, score, angle in rows[
         np.argsort(-rows[:, 4], kind="stable")
@@ -191,7 +256,12 @@ class Lite:
 
 class Detector:
     def __init__(self, task, path, size, threads, conf=0.25, iou=0.7):
+        if task not in TASK_CHANNELS:
+            raise ValueError(f"Unsupported task: {task}")
+        if size <= 0 or size % 32:
+            raise ValueError(f"Expected positive stride-32 size, got {size}")
         self.task, self.size, self.conf, self.iou = task, size, conf, iou
+        self.classes = None
         path = Path(path)
         self.backend = (Lite if path.suffix == ".tflite" else Ncnn)(path, size, threads)
         self.hashes = {
@@ -216,6 +286,13 @@ class Detector:
             self.iou,
             self.backend.normalized,
         )
+        if self.task == "pad":
+            channels = min(np.asarray(raw).shape[-2:])
+            self.classes = (
+                PAD_CLASSES if channels == 4 + len(PAD_CLASSES) else (LEGACY_PAD_CLASS,)
+            )
+        else:
+            self.classes = ("bag",)
         return {
             "boxes": boxes,
             "pre_ms": (ready - start) / 1e6,

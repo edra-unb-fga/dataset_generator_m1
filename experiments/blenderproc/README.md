@@ -117,8 +117,13 @@ stop is evidence to investigate, not a reason to silently weaken the limits.
 
 ## Physical and camera assumptions
 
-Nominal panels are1m wide (square1×1m; rectangle1×0.75m),3mm thick, opaque, rigid and flat. Both use class
-`pad`. UVs preserve artwork aspect. Plastic uses metallic0, transmission0 and IOR1.46 with selectable
+Nominal panels are 1 m wide (`landing-base.png` square 1×1 m, class `landing_base`, ID `0`;
+`takeoff-base.png` rectangle 1×0.75 m, class `takeoff_base`, ID `1`), 3 mm thick, opaque, rigid and flat.
+Prepared artwork classes are derived from asset identity (`landing-base.png` / `takeoff-base.png`) and
+validated against reference annotations and content hashes; `reference_scenes` accepts canonical
+two-class `landing-pad` pools (`landing_base`, `takeoff_base`) and historical single-class `pad` pools
+whose `source_asset` unambiguously identifies `landing-base.png` or `takeoff-base.png`, rejecting
+unidentifiable or conflicting references. UVs preserve artwork aspect. Plastic uses metallic0, transmission0 and IOR1.46 with selectable
 roughness and fine bump response. Ground UV scale is metres per tile; normal maps alter appearance,
 not support geometry. Geometry, contact and coarse environmental casters are deliberately simple.
 The source maps are PBR assets, not measured target materials.
@@ -224,6 +229,12 @@ intentional negatives are explicit. Nothing changes normal 2D acceptance. Appear
 shading do not alter reference masks; camera-visible caster or occluder geometry can alter visible masks.
 
 Required exports are `coco-visible.json`, `coco-full.json`, evaluation manifests and per-image metadata.
+New pad studies seal canonical categories (`0: landing_base`, `1: takeoff_base`) and per-instance class
+identities in `study.json`, writing those categories and instance `category_id` values to both ordinary
+`coco-{visible,full}.json` and `diagnostic-overlap-coco-{visible,full}.json` exports as well as optional
+YOLO `data.yaml`/labels. Historical completed single-class studies without sealed `contract.categories`
+continue to export under their legacy `[{'id': 1, 'name': 'pad'}]` contract rather than aliasing onto
+`landing_base`/`takeoff_base`.
 Optional YOLO detection/segmentation conversion is atomic per format, bounded by5min and2000 contour
 points per mask; exact COCO remains authoritative. Disconnected/holed masks can be lossy and carry
 serialized-polygon fidelity. Failure leaves that entire format unavailable, never partially labeled.
@@ -438,12 +449,12 @@ CLI, not against a live Colab runtime in this round.
 Ordinary scenes compare complete rotated ground-plane panel footprints before mesh creation.
 Later intersecting panels are dropped; `placement_diagnostics` records requested and retained
 counts, original survivor indices and blocking indices. Exported annotations retain the original
-identity as `original_instance_id`, including after an intermediate panel is dropped. Camera
-framing remains fixed. Touching
+identity as `original_instance_id` and each surviving instance's canonical pad `category_id`, including
+after an intermediate panel is dropped or fully occluded. Camera framing remains fixed. Touching
 footprint edges are permitted. The deliberately stacked `diagnostic-overlap` case is excluded
-from ordinary COCO and YOLO exports and has separately named diagnostic COCO files. A study
-with only an accepted overlap diagnostic can export those files without publishing a normal
-dataset.
+from ordinary COCO and YOLO exports and has separately named diagnostic COCO files with matching
+study categories and instance `category_id`s. A study with only an accepted overlap diagnostic can
+export those files without publishing a normal dataset.
 
 Panel bottoms are placed at the ground plane (z=0); pad bump is shading-only, not mesh
 displacement. The result records bottom and ground heights for inspection. This geometric
