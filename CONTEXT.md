@@ -33,7 +33,7 @@ This file defines the project language. It intentionally describes the domain, n
 1. Foreground and background inhabit one coplanar scene and use the same scene-to-output homography.
 2. Detection boxes are derived from final transformed visible instance coverage at the family threshold.
 3. A foreground maps to exactly one declared class; class order is explicit and stable.
-4. Random streams are derived from `(run_seed, slot, candidate_attempt, stream_name)`. Appearance, telemetry, display mode, and worker count cannot alter scene plans or annotations.
+4. Random streams are derived from `(run_seed, slot, candidate_attempt, stream_name)`; the empty/non-empty draw is fixed per slot. Appearance, telemetry, display mode, and worker count cannot alter scene plans or annotations.
 5. Exact Albumentations pixels are not a reproducibility promise. Scene identity, geometry, annotations, lineage, and ordered records are.
 6. Empty samples are intentional negatives. Accidental all-rejected candidates do not silently become negatives.
 7. Workers render candidates and return compact results. Only the coordinator writes pool state or terminal output.
