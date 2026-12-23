@@ -183,7 +183,8 @@ class ScenePlanner:
         geometry_rng = np.random.default_rng(derive_seed(seed, slot, candidate_attempt, "geometry"))
         foreground_rng = np.random.default_rng(derive_seed(seed, slot, candidate_attempt, "foreground-assets"))
         background_rng = np.random.default_rng(derive_seed(seed, slot, candidate_attempt, "background-recipe"))
-        negative_rng = np.random.default_rng(derive_seed(seed, slot, candidate_attempt, "negative"))
+        # Fixed per slot: redrawing on retry would turn rejected positives into extra empty images.
+        negative_rng = np.random.default_rng(derive_seed(seed, slot, 0, "negative"))
         appearance_seed = derive_seed(seed, slot, candidate_attempt, "appearance")
 
         out_w, out_h = self.profile.output.image_size

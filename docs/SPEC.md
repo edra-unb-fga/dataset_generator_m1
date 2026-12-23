@@ -128,7 +128,9 @@ The asset catalog records collision-safe logical paths, dimensions, mode, SHA-25
 
 The planner owns all choices. Independent streams are derived from `(run_seed, slot, candidate_attempt,
 stream_name)` for geometry, foreground selection, recipe selection, negatives, synthesis, and
-appearance. Inside appearance, activation and Albumentations parameters use streams derived from the
+appearance. The intentional-negative draw is the exception: it always uses attempt 0, so retries keep a
+slot empty or non-empty and rejected candidates cannot raise the share of empty images. Inside
+appearance, activation and Albumentations parameters use streams derived from the
 stage and stable transform ID; background affine and final appearance have separate streams.
 
 For each candidate it:

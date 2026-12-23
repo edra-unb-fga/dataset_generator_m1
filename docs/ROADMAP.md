@@ -193,7 +193,9 @@ The [synthetic-only study](experiments/synthetic-variation-v1.md) sets the curre
 generator through general variation, using pads and dials as examples.
 
 - [ ] Recover the pad misses added by distractors, once the new pad tuning set above exists.
-- [ ] Check planar box size against labels before attributing the Blender gap to realism.
+- [x] Check planar box size against labels before attributing the Blender gap to realism. Loose planar
+  labels explain over half of it; see the study.
+- [ ] Measure planar boxes at half coverage instead of 3%, then retrain to confirm the effect.
 - [ ] Apply lens distortion to part of a planar dataset, moving images and labels together.
 - [ ] Compare model size with dataset size on a harder test set.
 - [ ] Explore landmarks for symmetric patterns.

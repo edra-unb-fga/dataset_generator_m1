@@ -17,6 +17,9 @@ def contract_profile(profile) -> dict:
         payload["scene"].pop("foreground_context", None)
     if payload["scene"].get("distractors") is None:
         payload["scene"].pop("distractors", None)
+    # Mixed runs now fix empty/non-empty per slot; all-positive and all-empty runs are unaffected.
+    if 0 < payload["run"]["negative_fraction"] < 1:
+        payload["run"]["negative_sampling"] = "per-slot"
     occlusion = payload["scene"].get("occlusion")
     if occlusion is not None and occlusion.get("visibility_policy") == "legacy":
         occlusion.pop("visibility_policy")

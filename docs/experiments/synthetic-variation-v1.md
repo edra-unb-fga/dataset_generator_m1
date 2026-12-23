@@ -45,9 +45,37 @@ measured.
 - Foreground variation recovers over half of the added misses. Extra tilt adds nothing clear on top.
 - The empty-scene test uses the same object kinds as training. It does not show how the model handles
   unfamiliar objects.
-- Blender leads on box accuracy. Median planar boxes were about 3% larger than the labels and Blender
-  boxes 2%, so edge rendering or box measurement may explain part of the gap. This is not yet evidence
-  that realism causes it.
+- Blender leads on box accuracy, but mostly because of how boxes are measured. See below.
+
+### Box size
+
+Planar labels include every pixel above alpha 8 of 255, about 3% coverage. Blender labels come from sharp
+masks. Measured at half coverage, planar pad boxes would be about 0.6 px tighter per side, or 1% smaller
+at the median. The trained models learned that difference: on the same Blender images, planar models draw
+boxes about 1% larger than the labels.
+
+The table rescales saved predictions around their centres, without retraining. The scorer keeps only
+predictions above confidence 0.1, so its values differ slightly from the first table.
+
+| mAP50–95 on all photos / unaugmented photos | As predicted | Boxes 1% smaller | Best size, chosen on other photos |
+|---|---|---|---|
+| 993 Blender | 90.5 / 89.6 | 92.5 / 92.3 | 92.8 / – |
+| 993 planar | 86.0 / 85.4 | 88.7 / 89.0 | 89.9 / – |
+| 3.2k planar, foreground variation and tilt | 86.3 / 85.4 | 89.4 / 88.4 | 92.5 / – |
+
+- Correcting only the planar label difference cuts the matched gap from 4.5 to 1.8 points on all photos,
+  and from 4.2 to 0.6 on unaugmented photos.
+- All models still draw boxes larger than the hand labels. With that offset removed from both, the matched
+  gap is 2.9 points, and the varied planar arm is level with Blender (92.5 against 92.8). That arm has
+  more images but the same number of training steps.
+- These are estimates. Retraining with half-coverage labels would confirm them.
+
+### Share of empty images
+
+These pools asked for 12.5% empty images and got 14.5–18.6%, because rejected candidates redrew the
+choice. Arms with the same geometry had the same share, so those comparisons hold; tilt arms had about
+one point more empty images. Generation now fixes the choice per slot. Reproduce these pools with commit
+`28f1e36`.
 
 ## Manometers
 
