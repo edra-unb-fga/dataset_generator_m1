@@ -40,6 +40,12 @@ so the trainer sees the same label siblings that were verified. Set one explicit
 device (CPU by default). The adapter owns the model, data, output name and fresh run.
 Omit resume and other path overrides from recipe arguments.
 
+State `mirror_safe` at the top level of a recipe. Ultralytics flips half of the
+training images left-right unless `fliplr` is 0, and keeps their labels. That is
+wrong for objects such as dials, where the mirror image shows another reading.
+Set `mirror_safe` to true if flips keep the label. Otherwise training prints a
+warning and stores it in the status record. The setting never changes the flips.
+
 Training rejects repeated content in train and validation, including within a
 split. Replay allows repeats inside one split for historical receipts. Use
 `cpu`, `mps`, a nonnegative GPU index or `cuda:N` for a single device.

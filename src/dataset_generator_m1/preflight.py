@@ -237,6 +237,8 @@ def run_preflight(
                     "warning_codes": [*metadata.get("warning_codes", []), "EXPERIMENTAL_SCENE_LIGHTING_UNCALIBRATED"]}
     if request.resolved.profile.scene.occlusion is not None:
         metadata = {**metadata, "warning_codes": [*metadata.get("warning_codes", []), "EXPERIMENTAL_SCENE_OCCLUSION_UNCALIBRATED"]}
+    if request.resolved.profile.scene.distractors is not None:
+        metadata = {**metadata, "warning_codes": [*metadata.get("warning_codes", []), "EXPERIMENTAL_SCENE_DISTRACTORS_UNCALIBRATED"]}
     if request.resolved.profile.scene.foreground_context is not None:
         metadata = {**metadata, "warning_codes": [*metadata.get("warning_codes", []), "EXPERIMENTAL_FOREGROUND_CONTEXT_UNCALIBRATED"]}
     if request.resolved.profile.scene.compositing == "linear-srgb":
@@ -259,7 +261,8 @@ def run_preflight(
         _append_observations(request.observation_path, request, environment, probe_measurements)
         observations = [{"kind": "probe", **item} for item in probe_measurements]
     runtime = _runtime_estimate(request, metadata, observations, knowledge)
-    if (request.resolved.profile.scene.lighting is not None or request.resolved.profile.scene.occlusion is not None) and not observations:
+    if (request.resolved.profile.scene.lighting is not None or request.resolved.profile.scene.occlusion is not None
+            or request.resolved.profile.scene.distractors is not None) and not observations:
         runtime["confidence"] += "-scene-effects-unmeasured"
     if request.resolved.profile.scene.foreground_context is not None and not observations:
         runtime["confidence"] += "-foreground-context-unmeasured"

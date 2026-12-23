@@ -66,7 +66,7 @@ Every atomic leaf command accepts `--display auto|live|full|plain|quiet` and `--
 
 `num_images`, `qa_samples`, and `execution.workers` are ordinary declared leaf overrides. New composers
 for landing and landing-pad select `coherent-varied` scene and `coherent-balanced-scaled` appearance
-when no appearance is supplied. Manometro uses `standard` scene and `realistic-heavy` appearance
+when no appearance is supplied. Manometro uses `standard` scene and `foreground-varied` appearance
 by default. Explicit appearance at creation pairs with `standard` scene. Loading a saved composer
 continues to resolve omitted appearance to `realistic-heavy`. The resolved profiles participate in
 the contract hash.
@@ -349,7 +349,7 @@ Pool-v2 stores exact annotation evidence and supports measured YOLO instance-seg
 
 ## Experimental planar surface state
 
-Optional typed `scene.lighting` modulates composed surfaces in linear RGB using one scene-coordinate field before final capture effects. Foreground-only native `SurfaceWear` changes normalized local RGB patterns while preserving alpha. Optional `scene.occlusion` projects bounded procedural unlabeled layers through the shared homography, then derives final visible masks and boxes. See `SURFACE_RENDERING.md` for configuration, ordering and physical limits. Defaults remain omitted. Optional `scene.foreground_context` adjusts projected foreground RGB using nearby unaltered background samples; it preserves alpha, geometry and background pixels, and records per-object random seeds and adjustment evidence. Its restrained and broad candidate configurations are uncalibrated and disabled unless explicitly selected.
+Optional typed `scene.lighting` modulates composed surfaces in linear RGB using one scene-coordinate field before final capture effects. Foreground-only native `SurfaceWear` changes normalized local RGB patterns while preserving alpha. Optional `scene.occlusion` projects bounded procedural unlabeled layers through the shared homography, then derives final visible masks and boxes. See `SURFACE_RENDERING.md` for configuration, ordering and physical limits. Defaults remain omitted. Optional `scene.distractors` projects unlabelled flat objects through the shared homography before targets are composited; it changes neither masks nor annotations and records every object in scene evidence. Optional `scene.foreground_context` adjusts projected foreground RGB using nearby unaltered background samples; it preserves alpha, geometry and background pixels, and records per-object random seeds and adjustment evidence. Its restrained and broad candidate configurations are uncalibrated and disabled unless explicitly selected.
 
 Visible support is thresholded visible/full target contribution within the image, separate from frame-clipping bbox fraction. Fully hidden and below-floor annotations and archive entries are removed with typed rejections; accidental empty positives and incomplete require-count candidates are rejected after occlusion. Best-effort retains survivor IDs. The optional occlusion `visibility_policy: reject-visible-below-floor` rejects an entire candidate when a target below the visibility floor still has above-threshold visible support; fully hidden targets may be omitted. The default `legacy` policy retains the historical unlabeled-fragment behavior. Renderer semantics bind contract and run identity: upgrades require fresh pools; old pools remain inspectable/exportable and same-version resume remains supported.
 

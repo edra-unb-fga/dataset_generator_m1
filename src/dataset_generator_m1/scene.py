@@ -16,6 +16,7 @@ from .backgrounds import BackgroundSample
 from .background_adaptation import adapt_foreground_to_background
 from .filters import TransformTrace, apply_pipeline_traced
 from .imaging import composite_linear_srgb, read_rgba, resize_rgba, rotate_rgba, visible_bbox, warp_rgba
+from .scene_distractors import SceneDistractor, composite_distractors, sample_distractors
 from .scene_occlusion import SceneOccluder, composite_occluders, sample_occluders
 from .surface_effects import apply_scene_lighting, sample_lighting, sample_environmental_shade, sample_directional_shade
 from .models import ResolvedProfile
@@ -81,6 +82,7 @@ class ScenePlan:
     intentional_negative: bool
     appearance_seed: int
     occluders: tuple[SceneOccluder, ...] = ()
+    distractors: tuple[SceneDistractor, ...] = ()
 
     def geometry_signature(self) -> str:
         payload = {
@@ -94,6 +96,8 @@ class ScenePlan:
         }
         if self.occluders:
             payload["occluders"] = [layer.geometry() for layer in self.occluders]
+        if self.distractors:
+            payload["distractors"] = [layer.geometry() for layer in self.distractors]
         return hashlib.sha256(json.dumps(payload, sort_keys=True).encode("utf-8")).hexdigest()
 
 
@@ -329,6 +333,11 @@ class ScenePlanner:
             occluders=sample_occluders(self.profile.scene.occlusion,
                                       (float(camera_x),float(camera_y),float(camera_w),float(camera_h)),
                                       np.random.default_rng(derive_seed(seed,slot,candidate_attempt,"scene-occlusion"))),
+            distractors=sample_distractors(
+                self.profile.scene.distractors, (float(camera_x), float(camera_y), float(camera_w), float(camera_h)),
+                [(*item.center, camera_w*item.width_fraction*float(np.hypot(1, item.asset.height/max(item.asset.width, 1)))/2)
+                 for item in instances],
+                np.random.default_rng(derive_seed(seed, slot, candidate_attempt, "scene-distractors"))),
         )
 
 
@@ -449,6 +458,15 @@ class SceneRenderer:
         if coverage_fraction < 1.0:
             raise SceneRejected(f"background coverage incomplete: {coverage_fraction:.6f}")
         timings["background_coverage"] = max(0, self.clock() - started)
+
+        if plan.distractors:
+            started = self.clock()
+            try:
+                rendered = composite_distractors(rendered, plan.distractors, plan.scene_to_output,
+                                                 compositing=self.profile.scene.compositing)
+            except ValueError as exc:
+                raise SceneRejected(f"distractor projection rejected: {exc}") from exc
+            timings["scene_distractors"] = max(0, self.clock() - started)
 
         context_config = self.profile.scene.foreground_context
         context_enabled = (context_config is not None and context_config.probability > 0
@@ -715,6 +733,10 @@ class SceneRenderer:
                           "visibility_policy": (self.profile.scene.occlusion.visibility_policy
                                                 if self.profile.scene.occlusion is not None else "legacy")},
         }
+        if self.profile.scene.distractors is not None:
+            scene_effects["distractors"] = {
+                "seed": derive_seed(self.profile.run.seed, plan.slot, plan.candidate_attempt, "scene-distractors"),
+                "applied": bool(plan.distractors), "objects": [layer.evidence() for layer in plan.distractors]}
         if context_enabled:
             scene_effects["foreground_context"] = {"objects": context_records, "reference": "unaltered projected background"}
         rendered, traces = apply_pipeline_traced(

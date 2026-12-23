@@ -86,6 +86,28 @@ def verify(root):
     return data, files
 
 
+def mirror_warnings(spec):
+    """Flag flips unless the recipe states that mirrored objects keep their label.
+
+    Ultralytics flips half of all images left-right when fliplr is omitted. A mirrored
+    dial shows another reading but keeps its original class.
+    """
+    safe = spec.get("mirror_safe")
+    if safe is not None and type(safe) is not bool:
+        raise ValueError("mirror_safe must be true or false")
+    args = spec["args"]
+    flips = {k: args.get(k, d) for k, d in (("fliplr", 0.5), ("flipud", 0.0))}
+    active = ", ".join(f"{k}={v}" for k, v in flips.items() if v)
+    if safe or not active:
+        return []
+    reason = (
+        "the recipe says mirrored objects change meaning"
+        if safe is False
+        else "the recipe does not state mirror_safe"
+    )
+    return [f"Training mirrors images ({active}) but {reason}"]
+
+
 def train(root, weights, recipe, out):
     data, files = verify(root.resolve())
     spec = json.loads(recipe.read_text())
@@ -116,10 +138,14 @@ def train(root, weights, recipe, out):
         r"cpu|mps|(?:cuda:)?[0-9]+", str(device)
     ):
         raise ValueError("Training expects a single device")
+    notes = mirror_warnings(spec)
+    for note in notes:
+        print("WARNING:", note, file=sys.stderr)
     out = out.resolve()
     out.mkdir(parents=True, exist_ok=False)
     record = {
         "schema_version": 1,
+        "warnings": notes,
         "recipe": spec,
         "recipe_sha256": identity(spec),
         "python": platform.python_version(),

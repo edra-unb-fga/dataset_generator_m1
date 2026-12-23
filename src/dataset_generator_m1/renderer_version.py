@@ -15,6 +15,8 @@ def contract_profile(profile) -> dict:
         payload["scene"].pop("compositing")
     if payload["scene"].get("foreground_context") is None:
         payload["scene"].pop("foreground_context", None)
+    if payload["scene"].get("distractors") is None:
+        payload["scene"].pop("distractors", None)
     occlusion = payload["scene"].get("occlusion")
     if occlusion is not None and occlusion.get("visibility_policy") == "legacy":
         occlusion.pop("visibility_policy")
@@ -32,6 +34,8 @@ def derived_profile_payload(payload: dict) -> dict:
         result["scene"].pop("compositing")
     if result["scene"].get("foreground_context") is None:
         result["scene"].pop("foreground_context", None)
+    if result["scene"].get("distractors") is None:
+        result["scene"].pop("distractors", None)
     occlusion = result["scene"].get("occlusion")
     if occlusion is not None and occlusion.get("visibility_policy") == "legacy":
         result["scene"]["occlusion"] = {k: v for k, v in occlusion.items() if k != "visibility_policy"}

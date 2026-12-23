@@ -261,6 +261,30 @@ class SceneOcclusionConfig(StrictModel):
         return self
 
 
+class SceneDistractorConfig(StrictModel):
+    """Unlabeled flat objects on the ground: moderately similar to targets, never a copy of one."""
+    model_config = ConfigDict(extra="forbid", frozen=True, allow_inf_nan=False)
+    probability: float = Field(default=0.6, ge=0, le=1)
+    kinds: tuple[Literal["sign", "box", "lid", "marking"], ...] = Field(
+        default=("sign", "box", "lid", "marking"), min_length=1)
+    count: tuple[int, int] = (1, 4)
+    size_fraction: tuple[float, float] = (0.05, 0.3)
+    aspect: tuple[float, float] = (0.5, 1.0)
+    clearance: float = Field(default=0.01, ge=0, le=0.5)
+    shade: float = Field(default=0.2, ge=0, le=0.5)
+
+    @model_validator(mode="after")
+    def validate_ranges(self):
+        _ordered_range(self.count, "count", 1)
+        _ordered_range(self.size_fraction, "size_fraction", .005)
+        _ordered_range(self.aspect, "aspect", .1)
+        if len(set(self.kinds)) != len(self.kinds):
+            raise ValueError("Distractor kinds must be unique")
+        if self.count[1] > 16 or self.size_fraction[1] > 1 or self.aspect[1] > 1:
+            raise ValueError("Distractor limits: count<=16, size_fraction<=1, aspect<=1")
+        return self
+
+
 class SurfaceWearConfig(StrictModel):
     model_config = ConfigDict(extra="forbid", frozen=True, allow_inf_nan=False)
     fade: float = Field(default=0.06, ge=0, le=0.6)
@@ -280,12 +304,15 @@ class SceneConfig(StrictModel):
     background_affine: BackgroundAffineConfig = Field(default_factory=BackgroundAffineConfig)
     lighting: SceneLightingConfig | None = None
     occlusion: SceneOcclusionConfig | None = None
+    distractors: SceneDistractorConfig | None = None
 
     @model_serializer(mode="wrap")
     def serialize_optional_context(self, handler):
         result = handler(self)
         if self.foreground_context is None:
             result.pop("foreground_context", None)
+        if self.distractors is None:
+            result.pop("distractors", None)
         return result
 
 
@@ -395,6 +422,7 @@ class SceneInline(StrictModel):
     background_affine: BackgroundAffineInline | None = None
     lighting: SceneLightingConfig | None = None
     occlusion: SceneOcclusionConfig | None = None
+    distractors: SceneDistractorConfig | None = None
 
 
 class BackgroundRecipesInline(StrictModel):

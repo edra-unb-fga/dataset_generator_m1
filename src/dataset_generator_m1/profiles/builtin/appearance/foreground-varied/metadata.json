@@ -1,0 +1,21 @@
+{
+  "schema_version": 1,
+  "id": "builtin:appearance/foreground-varied",
+  "subject": "appearance",
+  "status": "experimental",
+  "intents": [
+    "foreground-variation"
+  ],
+  "performance_risk": "informational",
+  "warning_codes": [
+    "UNCALIBRATED_FOREGROUND_VARIATION"
+  ],
+  "evidence": [
+    "docs/experiments/synthetic-variation-v1.md"
+  ],
+  "scaling_drivers": [
+    "foreground-source-pixels",
+    "output-pixels",
+    "marks"
+  ]
+}

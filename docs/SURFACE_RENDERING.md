@@ -3,8 +3,8 @@
 ## Coherent profile choices for review
 
 New landing and landing-pad composers created without an explicit appearance
-use the scaled balanced pair below. New manometro composers still use
-`standard` with `realistic-heavy`; its scaled profile is opt-in. All of these
+use the scaled balanced pair below. New manometro composers use `standard`
+with `foreground-varied`; its scaled profile is opt-in. All of these
 effects are uncalibrated. Scene and appearance can be selected independently,
 and explicit inline overrides remain in force.
 
@@ -53,6 +53,28 @@ The core 2D renderer does not simulate normal/roughness response, physical sun a
 Targets whose transformed alpha supports intersect above the family threshold are not composited: later instances are dropped, with a typed overlap rejection. Sub-threshold edges may overlap. Full target alpha precedes external occlusion. Visible alpha is its remaining contribution. `visible_support_fraction` counts visible/full pixels above the family alpha threshold **within the image**; it is independent of the historical frame-clipping `visible_bbox_fraction`. Final boxes derive from visible masks. Fully hidden and below-floor targets lose annotations and archive entries with typed rejections. Best-effort retains survivor IDs; require-count rejects incomplete candidates after occlusion. Accidental empty positives are rejected; intentional negatives remain valid. The default `visibility_policy: legacy` can leave below-floor target pixels as unlabeled fragments. Opt into `visibility_policy: reject-visible-below-floor` to reject the entire candidate when any below-floor target retains above-threshold visible contribution. Fully hidden targets may still be omitted; below-threshold residual contribution can remain.
 
 Occluder polygons/opacity enter geometry signatures; appearance-only study invariants remain strict. Scene records include layer coordinates/colors, stream seeds, output support and the acceptance floor. Exclusive occlusion/annotation timings and advisory temporary-memory estimates include enabled work. Workspace is streamed per layer rather than retained per occluder. No new default renderer features activate by omission.
+
+## Unlabelled distractors
+
+`scene.distractors` puts flat objects on the ground beside the targets: `sign`, `box`, `lid` and
+`marking`. They are never annotated. Some share target colours, but no kind combines a border, a circle
+and a cross, so none is a copy of a pad. See `examples/configs/landing-pad_distractors.yaml`.
+
+| Setting | Default | Meaning |
+| --- | --- | --- |
+| `probability` | 0.6 | Chance that a scene gets any objects, including scenes without targets |
+| `kinds` | all four | Kinds to sample, with equal weight |
+| `count` | 1–4 | Objects attempted per scene, at most 16 |
+| `size_fraction` | 0.05–0.3 | Object width as a fraction of camera width |
+| `aspect` | 0.5–1 | Height divided by width; lids stay nearly round |
+| `clearance` | 0.01 | Gap to targets and other objects, as a fraction of camera width |
+| `shade` | 0.2 | Strongest light gradient across one object |
+
+Objects lie in the scene plane and use the shared homography. They are painted before targets, so they
+cannot hide one or change a mask. Placement keeps bounding circles apart and drops an object that does
+not fit; it never rejects the candidate. A separate random stream leaves target and camera draws
+unchanged. Omitting the option keeps old pixels and contract identities. Foreground effects do not apply
+to distractors, and they have no height or cast shadow.
 
 ## Optional alpha-correct resampling
 

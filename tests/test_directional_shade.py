@@ -222,7 +222,7 @@ def test_guided_coherent_choice_selects_gauge_motion_override(tmp_path):
     result = _advanced_editor(document, tmp_path / 'composer.yaml', Console(quiet=True), lambda *a, **k: next(answers))
     assert result['scene'] == 'builtin:scene/coherent-varied'
     assert result['appearance']['preset'] == 'builtin:appearance/coherent-varied-manometro'
-    assert default_composer('manometro')['appearance']['preset'] == 'builtin:appearance/realistic-heavy'
+    assert default_composer('manometro')['appearance']['preset'] == 'builtin:appearance/foreground-varied'
 
 
 def test_manometro_candidate_is_opt_in_and_only_restricts_motion():
