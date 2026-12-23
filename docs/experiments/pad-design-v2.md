@@ -12,6 +12,14 @@ Training used 4,096 frames with 2,488 landing and 1,656 takeoff boxes, including
 605 empty frames. Real validation used 180 curated images with 266 labels.
 The Roboflow test split remained sealed.
 
+**The validation photos are not independent of training.** The split separated
+files by name, but both sides come from the same capture sessions. A later check
+masked the pads and matched the backgrounds. It linked 134 of the 180 validation
+photos to a training photo at 15 or more consistent points, 120 at 25 and 83 at
+50. Inspected pairs showed the same scene. The sealed test split has the same
+problem, with 57 of 111 photos linked at 15 points. Treat the scores below as
+optimistic and use them to compare exports, not to estimate field performance.
+
 ## Training
 
 Ultralytics 8.4.234 transferred 354 of 366 named parameter tensors from the
