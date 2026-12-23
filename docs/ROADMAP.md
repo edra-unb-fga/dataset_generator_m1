@@ -156,6 +156,22 @@ deliveries; the follow-ups above repair acceptance gaps rather than rewriting th
 - [ ] [#29](https://github.com/edra-unb-fga/dataset_generator_m1/issues/29): improve landing requested-count fulfillment using complete placement evidence without silent policy drift.
 - [ ] [#27](https://github.com/edra-unb-fga/dataset_generator_m1/issues/27): calibrate background QA warnings and hard failures after complete placement diagnostics.
 
+### Real reference photos
+
+No independent real photos are available yet. This is the first evidence gap to close after the
+[synthetic-only study](experiments/synthetic-variation-v1.md), in this order:
+
+- [ ] Collect 20–50 photos of a real manometer. Vary needle position, distance, angle and light. No real
+  dial photos exist, so dial results currently hold only on synthetic images.
+- [ ] Collect pad photos or recordings from new sessions, including shifted print colours, blur, cut-off
+  pads and scenes without pads.
+- [ ] Annotate both. Record the capture session for each image and the needle value for each dial.
+- [ ] Split pad sessions into a tuning set and an untouched test set before looking at model results.
+
+Keep these photos out of training except in explicit sim-to-real tests. Unknown capture sessions produce
+a warning, not a failure. The evaluation protocol is tracked in
+[#59](https://github.com/edra-unb-fga/dataset_generator_m1/issues/59).
+
 The bounded [background performance round](PERFORMANCE_ROUND_TWO.md) removes redundant work with
 exact-output production evidence and unchanged defaults. Its [local report](experiments/background-performance-v1/README.md)
 does not complete #28. The [bounded rolling scheduler](experiments/rolling-scheduler-v1/README.md) now removes batch barriers with exact-output evidence. Further gains require a scoped smoothing/fidelity or transport
@@ -170,6 +186,17 @@ decision; preserve deterministic commits, bounded memory, stop/resume and any ex
 - [ ] Add family scaffolding and narrow hooks only after declarative rules prove insufficient.
 - [ ] Evaluate random-phase synthesis for approved homogeneous microtextures.
 - [ ] Evaluate patch quilting for structured textures after current mixer diversity is measured.
+
+### Synthetic variation
+
+The [synthetic-only study](experiments/synthetic-variation-v1.md) sets the current direction: improve the
+generator through general variation, using pads and dials as examples.
+
+- [ ] Recover the pad misses added by distractors, once the new pad tuning set above exists.
+- [ ] Check planar box size against labels before attributing the Blender gap to realism.
+- [ ] Apply lens distortion to part of a planar dataset, moving images and labels together.
+- [ ] Compare model size with dataset size on a harder test set.
+- [ ] Explore landmarks for symmetric patterns.
 
 ### Realism and real-image evidence
 

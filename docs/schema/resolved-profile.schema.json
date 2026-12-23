@@ -961,6 +961,17 @@
           "title": "Compositing",
           "type": "string"
         },
+        "distractors": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/SceneDistractorConfig"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
         "foreground_context": {
           "anyOf": [
             {
@@ -1008,6 +1019,109 @@
         }
       },
       "title": "SceneConfig",
+      "type": "object"
+    },
+    "SceneDistractorConfig": {
+      "additionalProperties": false,
+      "description": "Unlabeled flat objects on the ground: moderately similar to targets, never a copy of one.",
+      "properties": {
+        "aspect": {
+          "default": [
+            0.5,
+            1.0
+          ],
+          "maxItems": 2,
+          "minItems": 2,
+          "prefixItems": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "number"
+            }
+          ],
+          "title": "Aspect",
+          "type": "array"
+        },
+        "clearance": {
+          "default": 0.01,
+          "maximum": 0.5,
+          "minimum": 0,
+          "title": "Clearance",
+          "type": "number"
+        },
+        "count": {
+          "default": [
+            1,
+            4
+          ],
+          "maxItems": 2,
+          "minItems": 2,
+          "prefixItems": [
+            {
+              "type": "integer"
+            },
+            {
+              "type": "integer"
+            }
+          ],
+          "title": "Count",
+          "type": "array"
+        },
+        "kinds": {
+          "default": [
+            "sign",
+            "box",
+            "lid",
+            "marking"
+          ],
+          "items": {
+            "enum": [
+              "sign",
+              "box",
+              "lid",
+              "marking"
+            ],
+            "type": "string"
+          },
+          "minItems": 1,
+          "title": "Kinds",
+          "type": "array"
+        },
+        "probability": {
+          "default": 0.6,
+          "maximum": 1,
+          "minimum": 0,
+          "title": "Probability",
+          "type": "number"
+        },
+        "shade": {
+          "default": 0.2,
+          "maximum": 0.5,
+          "minimum": 0,
+          "title": "Shade",
+          "type": "number"
+        },
+        "size_fraction": {
+          "default": [
+            0.05,
+            0.3
+          ],
+          "maxItems": 2,
+          "minItems": 2,
+          "prefixItems": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "number"
+            }
+          ],
+          "title": "Size Fraction",
+          "type": "array"
+        }
+      },
+      "title": "SceneDistractorConfig",
       "type": "object"
     },
     "SceneLightingConfig": {

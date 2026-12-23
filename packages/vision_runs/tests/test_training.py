@@ -6,7 +6,7 @@ from types import SimpleNamespace
 from unittest.mock import patch
 
 from vision_runs import digest, snapshot
-from vision_runs.train import train, verify
+from vision_runs.train import mirror_warnings, train, verify
 
 
 class Training(unittest.TestCase):
@@ -47,6 +47,18 @@ class Training(unittest.TestCase):
     def run_recipe(self, args):
         self.recipe.write_text(json.dumps({**self.spec, "args": args}))
         train(self.root, self.weights, self.recipe, self.out)
+
+    def test_warns_when_flips_may_change_labels(self):
+        def notes(args, **extra):
+            return mirror_warnings({"args": args, **extra})
+
+        self.assertIn("fliplr=0.5", notes({})[0])
+        self.assertIn("does not state", notes({"fliplr": 0, "flipud": 0.5})[0])
+        self.assertIn("change meaning", notes({}, mirror_safe=False)[0])
+        self.assertEqual(notes({"fliplr": 0}, mirror_safe=False), [])
+        self.assertEqual(notes({"fliplr": 0.5}, mirror_safe=True), [])
+        with self.assertRaisesRegex(ValueError, "mirror_safe"):
+            notes({}, mirror_safe="yes")
 
     def test_rejects_redirected_images(self):
         img = self.root / "images/train/train.jpg"

@@ -169,6 +169,9 @@ def memory_components(resolved, workers, window, native_threads, shapes):
         render = max(render,retained_render+width*min(height,128)*tile_bytes+output*3)
     if resolved.profile.scene.occlusion is not None:
         render = max(render,retained_render+output*52)
+    if resolved.profile.scene.distractors is not None:
+        # A copied RGB frame, coordinate grids, gain, alpha and float paint over one full-frame region.
+        render = max(render,retained_render+output*72)
     context = resolved.profile.scene.foreground_context
     if context is not None and context.probability > 0 and context.strength[1] > 0:
         # Immutable RGB background plus packed/adjusted RGBA and bounded tile/statistics temporaries.

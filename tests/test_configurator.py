@@ -24,7 +24,7 @@ from dataset_generator_m1.filters import SUPPORTED_TRANSFORMS
     [
         ("landing", None, "coherent-balanced-scaled", "coherent-varied"),
         ("landing-pad", None, "coherent-balanced-scaled", "coherent-varied"),
-        ("manometro", None, "realistic-heavy", "standard"),
+        ("manometro", None, "foreground-varied", "standard"),
         ("landing", "realistic-heavy", "realistic-heavy", "standard"),
         ("landing-pad", "current-fast", "current-fast", "standard"),
     ],

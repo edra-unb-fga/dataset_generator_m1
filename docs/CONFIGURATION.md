@@ -58,7 +58,7 @@ current warnings, an evidence-backed ETA range, and the suggested preflight comm
 
 New landing and landing-pad composers start with `coherent-varied` scene and
 `coherent-balanced-scaled` appearance. New manometro composers start with
-`standard` scene and `realistic-heavy` appearance. Supplying `--appearance` at
+`standard` scene and `foreground-varied` appearance. Supplying `--appearance` at
 creation selects that appearance with the `standard` scene. Saved composers
 are resolved as written, including the legacy `realistic-heavy` fallback when
 appearance is omitted. See [coherent profiles](SURFACE_RENDERING.md) for the

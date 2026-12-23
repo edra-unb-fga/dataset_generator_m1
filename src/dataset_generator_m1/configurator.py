@@ -25,6 +25,7 @@ BASELINE_APPEARANCE = "builtin:appearance/realistic-heavy"
 NEW_COMPOSER_PROFILES = {
     "landing": ("builtin:scene/coherent-varied", "builtin:appearance/coherent-balanced-scaled"),
     "landing-pad": ("builtin:scene/coherent-varied", "builtin:appearance/coherent-balanced-scaled"),
+    "manometro": ("builtin:scene/standard", "builtin:appearance/foreground-varied"),
 }
 
 

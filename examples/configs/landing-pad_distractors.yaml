@@ -1,0 +1,20 @@
+schema_version: 2
+family: builtin:family/landing-pad
+run: builtin:run/landing-pad-standard
+assets: builtin:assets/landing-pad
+output: builtin:output/standard
+sampling: builtin:sampling/landing-pad-standard
+scene: builtin:scene/standard
+background_recipes: builtin:background_recipes/standard
+background_mixing: builtin:background_mixing/standard
+appearance:
+  preset: builtin:appearance/foreground-varied
+execution: builtin:execution/standard
+telemetry: builtin:telemetry/standard
+reporting: builtin:reporting/standard
+inline:
+  scene:
+    distractors:
+      probability: 0.6
+      count: [1, 4]
+      size_fraction: [0.05, 0.3]
