@@ -25,9 +25,50 @@ python -m vision_runs compare "$out/replay/nano320.dataset.json" "$out/replay/na
 The private preservation utility captures the old lipobag-study overlay plus ignored scripts
 and fingerprints. It requires that original checkout. Never publish its raw ZIP or inventory.
 
-## Reproduce the screen
+## Two-class pad workflow
 
-1. With Pillow installed run `python experiments/detectors/edge/stage.py "$out"`.
+See the [two-class validation results](../../docs/experiments/pad-design-v2.md).
+
+The original `pad-next` and Pi v1 artifacts are localization baselines only. Their class
+`pad` does not identify a physical design. Current pad models must preserve the order
+`0 landing_base` (1 × 1 m square), `1 takeoff_base` (2 × 1.5 m rectangle). Record the
+predicted ID and name for every box. Use the known physical dimensions only after
+verifying the design and camera calibration. The small printed targets in historical
+real images are suitable for classification and localization, not metric pose.
+
+To migrate private v1 archives, use a new output directory. The migration matches the
+preserved Roboflow category and box, planar asset digest and box, or Blender job's
+ordered artwork hashes. It requires the original physical exporter’s one-box-per-object
+order. Reject missing objects or unknown artwork and keep the original archives intact.
+The optional training mix contains 1,055 real, 993 physical and 2,048 planar training
+images sampled with seed 1212, plus 180 real validation images. The Roboflow test
+split stays separate.
+
+```sh
+base="${VISION_OUTPUT_ROOT:-outputs}"
+designs="$base/experiments/pad-restored"
+python experiments/detectors/edge/pad_designs.py "$base/pad-next" "$designs" --training-mix
+```
+
+Extract `design.zip` into a fresh training directory. Use the two names above in
+the YOLO dataset YAML. Single-class weights may initialize training with a new output
+head. Do not enable `single_cls` or class filtering. After training, set
+`PAD_CHECKPOINT` to the resulting two-class best.pt. Stage a clean screen with
+
+```sh
+out="$base/experiments/pi5-design-screen"
+python experiments/detectors/edge/stage.py "$out" --designs "$designs" --pad-checkpoint "$PAD_CHECKPOINT"
+```
+
+Continue with the screen and export commands below. Skip the historical pad192.json
+training and tuned.py steps for v2. That recipe pins the old dataset and weights.
+Carry pad_designs.py with the edge scripts for scoring. Use a new attempt directory
+for every class map. The score requires class agreement in addition to IoU. A wrong
+design is a false positive and leaves the true class unmatched.
+
+## Reproduce the historical single-class screen
+
+1. With Pillow installed run `python experiments/detectors/edge/stage.py "$out" --legacy-single-pad`.
    Verify both dataset hashes against the report. Transfer the three ZIPs to a clean worker
    alongside the edge scripts, pad192.json, pi5/detector.py and installed vision_runs. Keep the package revision,
    environment and console logs with the run. Extract trusted inputs only.
@@ -61,7 +102,7 @@ if its contents change. The kit excludes recordings, private archives and traini
 The benchmark needs only the selected runtime plus NumPy and OpenCV.
 
 The first private kit predates the export-time dataset and calibration digests.
-Use that verified kit directly for the initial device trial. Re-export before
+Keep that kit for historical comparisons only. Re-export before
 building a new kit. The current packager rejects incomplete legacy records.
 The calibration digest covers the supplied training list. Runtime sampling
 and per-operator precision still require separate verification.

@@ -1,4 +1,4 @@
-"""Single-class greedy matching in original pixels, separate center-only field probe."""
+"""Class-aware greedy matching in original pixels, separate center-only field probe."""
 
 import json
 import sys
@@ -16,7 +16,7 @@ def poly(box):
 
 def truth(line, shape):
     cls, *box = map(float, line.split())
-    if cls != 0:
+    if cls not in (0, 1) or (len(box) != 4 and cls != 0):
         raise ValueError("Unexpected class")
     if len(box) == 4:
         x, y, w, h = box
@@ -48,16 +48,29 @@ def evaluate(data, z, field, key, threshold=0.25):
         "small": 0,
         "small_hits": 0,
     }
+    names = ["pad"]
+    two_classes = False
+    if "pad/snapshot.json" in z.namelist():
+        from pad_designs import CLASSES
+
+        names = json.loads(z.read("pad/snapshot.json"))["classes"]
+        if names not in (["pad"], CLASSES):
+            raise ValueError("Unknown pad class order")
+        two_classes = names == CLASSES
     matched = []
     losses = []
     for name, row in data.items():
         h, w = row["shape"]
         crop = row.get(key, {}) if key != "full" else {}
         dets = row[key] if key == "full" else crop.get("boxes", [])
-        predictions = [
-            poly(d["xyxy"]) if "xyxy" in d else np.float32(d["corners"])
+        selected = [
+            d
             for d in sorted(dets, key=lambda d: -d["score"])
             if d["score"] >= threshold
+        ]
+        predictions = [
+            poly(d["xyxy"]) if "xyxy" in d else np.float32(d["corners"])
+            for d in selected
         ]
         if name.startswith("field/"):
             point = field[Path(name).name]
@@ -71,6 +84,22 @@ def evaluate(data, z, field, key, threshold=0.25):
             continue
         labels = z.read(name.replace("/images/", "/labels/")[:-3] + "txt").decode()
         targets = [truth(line, (h, w)) for line in labels.splitlines() if line.strip()]
+        categories = [
+            int(line.split()[0]) for line in labels.splitlines() if line.strip()
+        ]
+        if any(c not in range(2 if two_classes else 1) for c in categories):
+            raise ValueError("Label conflicts with snapshot")
+        if two_classes and any(
+            type(d.get("class_id")) is not int
+            or d["class_id"] not in (0, 1)
+            or d.get("class_name") != names[d["class_id"]]
+            for d in selected
+        ):
+            raise ValueError("Missing or inconsistent pad design")
+        if not two_classes and any(
+            d.get("class_id") not in (None, 0) for d in selected
+        ):
+            raise ValueError("Multiclass prediction on single-class labels")
         stats["objects"] += len(targets)
 
         def small(t, w=w):
@@ -84,13 +113,19 @@ def evaluate(data, z, field, key, threshold=0.25):
                 and np.all(t <= np.array(crop["origin"]) + crop["side"])
             ):
                 stats["covered"] += 1
-        for p in predictions:
+        for p, det in zip(predictions, selected, strict=True):
             iou, i = max(
-                ((overlap(p, t), i) for i, t in enumerate(targets)), default=(0, None)
+                (
+                    (overlap(p, t), i)
+                    for i, t in enumerate(targets)
+                    if not two_classes or categories[i] == det["class_id"]
+                ),
+                default=(0, None),
             )
             if iou < 0.5:
                 stats["fp"] += 1
                 continue
+            categories.pop(i)
             t = targets.pop(i)
             stats["tp"] += 1
             stats["small_hits"] += small(t)

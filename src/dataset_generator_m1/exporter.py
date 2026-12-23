@@ -179,6 +179,17 @@ def export_pools(
         for class_name in run["family"]["classes"]:
             if class_name not in classes:
                 classes.append(class_name)
+    landing_pad_class_sets = {
+        tuple(run["family"]["classes"])
+        for _, run, _ in pools
+        if run["family"].get("name") == "landing-pad"
+    }
+    if len(landing_pad_class_sets) > 1:
+        raise ValueError(
+            "Cannot mix historical one-class landing-pad pools ('pad') with two-class "
+            "landing-pad pools ('landing_base', 'takeoff_base') in one export; "
+            "export them separately or regenerate under the two-class contract"
+        )
     class_ids = {name: index for index, name in enumerate(classes)}
     all_samples = [
         dict(sample, _pool=str(path), _pool_index=pool_index, _run=run, _key=f"{pool_index}:{sample['sample_id']}", _planned_partition=run.get("source_partition"))

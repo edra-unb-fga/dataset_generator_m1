@@ -21,6 +21,8 @@ if __name__ == "__main__":
     if dataset["dataset_sha256"] != status["recipe"]["dataset"]:
         raise ValueError("Fine-tune dataset mismatch")
     pad, bag = YOLO(weights), YOLO("bag.pt")
+    if pad.names != dict(enumerate(dataset["classes"])):
+        raise ValueError("Fine-tune class map mismatch")
     run(
         lambda im: predict(pad, im, 192),
         lambda im, o=(0, 0): predict(bag, im, 192, o),

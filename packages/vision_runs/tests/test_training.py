@@ -66,6 +66,8 @@ class Training(unittest.TestCase):
             {"device": -1},
             {"device": [0, 1]},
             {"resume": True},
+            {"single_cls": True},
+            {"classes": [0]},
             {"data": "other.yaml"},
             {"project": "other"},
             {"name": "other"},
@@ -116,6 +118,7 @@ class Training(unittest.TestCase):
 
         model = SimpleNamespace(
             task="detect",
+            names={0: "pad"},
             train=fit,
             add_callback=callbacks.__setitem__,
             trainer=SimpleNamespace(best=best, args=SimpleNamespace(device=0)),

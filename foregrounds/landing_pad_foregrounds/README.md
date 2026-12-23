@@ -9,7 +9,7 @@ create duplicate foregrounds.
   and yellow cross.
 
 Both use the source colors blue `#25408f` and yellow `#fde900` and label the complete opaque panel as
-class `pad`. They replace the earlier repository-authored `synthetic-square.png` and
+`landing_base` (ID 0, square) or `takeoff_base` (ID 1, rectangle). They replace the earlier repository-authored `synthetic-square.png` and
 `synthetic-rectangle.png` substitutes. Historical benchmark galleries still show those substitutes.
 
 Regenerate the PNGs without adding a dataset-generation runtime dependency:

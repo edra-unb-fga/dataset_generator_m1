@@ -157,3 +157,103 @@ def test_obb_export_freezes_missing_jobs(tmp_path, monkeypatch):
     (tmp_path / "obb-export.json").write_text("{}")
     with pytest.raises(ValueError, match="frozen"):
         pilot.run_study(tmp_path, None, None)
+
+
+@pytest.mark.parametrize("pool_mode", ["canonical", "historical"])
+def test_prepare_bags_supports_canonical_and_historical_references_and_requires_landing_first(tmp_path, pool_mode):
+    import json
+    from PIL import Image
+    from dataset_generator_m1.bag_pilot import prepare_bags
+    from dataset_generator_m1.blender_pilot import digest_file, export_coco
+
+    landing = tmp_path / "landing-base.png"
+    Image.fromarray(np.full((16, 16, 4), 255, np.uint8)).save(landing)
+    takeoff = tmp_path / "takeoff-base.png"
+    Image.fromarray(np.full((16, 16, 3), 254, np.uint8)).save(takeoff)
+    landing_sha = digest_file(landing)
+
+    pool = tmp_path / "pool"
+    pool.mkdir()
+    (pool / "images").mkdir()
+    (pool / "qa").mkdir()
+    (pool / "qa/index.html").write_text("<html></html>")
+    for name in ("rejections.jsonl", "metrics.jsonl", "control-events.jsonl"):
+        (pool / name).write_text("")
+    (pool / "control.json").write_text(json.dumps({"desired_state": "complete", "actual_state": "complete"}))
+    classes = ["landing_base", "takeoff_base"] if pool_mode == "canonical" else ["pad"]
+    (pool / "run.json").write_text(json.dumps({
+        "schema_version": 1,
+        "contract_hash": "bag-ref",
+        "family": {"name": "landing-pad", "classes": classes},
+        "profile": {"run": {"num_images": 1}, "output": {"image_size": [32, 32]}},
+    }))
+    (pool / "summary.json").write_text(json.dumps({
+        "status": "complete", "accepted_samples": 1, "contract_hash": "bag-ref",
+    }))
+    Image.fromarray(np.full((32, 32, 3), 90, np.uint8)).save(pool / "images/0.png")
+    (pool / "samples.jsonl").write_text(json.dumps({
+        "sample_id": "s0",
+        "image_path": "images/0.png",
+        "intentional_negative": False,
+        "annotations": [{
+            "instance_id": "s0-0",
+            "class_id": 0,
+            "class_name": "landing_base" if pool_mode == "canonical" else "pad",
+            "bbox": [4, 4, 20, 20],
+            "normalized_bbox": [0.375, 0.375, 0.5, 0.5],
+            "source_asset": "root0/landing-base.png",
+            "source_content_hash": landing_sha,
+        }],
+    }) + "\n")
+
+    ground_dir = tmp_path / "Ground068"
+    ground_dir.mkdir()
+    (ground_dir / "color.jpg").write_bytes(b"ground")
+    ground_manifest = tmp_path / "Ground068.json"
+    ground_manifest.write_text(json.dumps({
+        "asset_id": "Ground068", "license": "CC0-1.0",
+        "maps": {"color": {"sha256": digest_file(ground_dir / "color.jpg")}},
+    }))
+    hdr = tmp_path / "sky.hdr"
+    hdr.write_bytes(b"hdr")
+    env_manifest = tmp_path / "sky.json"
+    env_manifest.write_text(json.dumps({
+        "asset_id": "sky", "license": "CC0-1.0",
+        "path": "sky.hdr", "sha256": digest_file(hdr),
+    }))
+
+    library = tmp_path / "library"
+    library.mkdir()
+    blend = library / "lipobags.blend"
+    blend.write_bytes(b"fake-blend")
+    (library / "catalog.json").write_text(json.dumps({
+        "schema_version": 1,
+        "library": "lipobags.blend",
+        "sha256": digest_file(blend),
+        "variants": ["nominal", "full"],
+    }))
+
+    cfg = {
+        "reference_pool": str(pool),
+        "artwork": [str(landing), str(takeoff)],
+        "grounds": [{"material_file": str(ground_manifest)}],
+        "environments": [str(env_manifest)],
+        "scenes": 100,
+        "quality_treatments": [],
+        "treatments": [{"id": "base"}],
+    }
+    cfg_path = tmp_path / "config.json"
+    cfg_path.write_text(json.dumps(cfg))
+    study_dir = tmp_path / "bag-study"
+    study = prepare_bags(cfg_path, library, study_dir, policy="balanced")
+    assert len(study["jobs"]) == 100
+    assert "bag_library" in study["contract"]
+    assert "categories" not in study["contract"]
+    with pytest.raises(ValueError, match="OBB exporter"):
+        export_coco(study_dir)
+
+    # Even with square takeoff-base.png, Lipobag requires landing_base first in artwork.
+    bad_cfg = tmp_path / "bad-config.json"
+    bad_cfg.write_text(json.dumps({**cfg, "artwork": [str(takeoff), str(landing)]}))
+    with pytest.raises(ValueError, match="square landing artwork first"):
+        prepare_bags(bad_cfg, library, tmp_path / "bad-study")

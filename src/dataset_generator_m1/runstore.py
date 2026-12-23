@@ -197,6 +197,17 @@ class RunStore:
                 raise ValueError("Pool schema v1 remains auditable/exportable but cannot resume as pool schema v2; generate a new pool")
             if existing.get("renderer_semantics") != RENDERER_SEMANTICS:
                 raise ValueError("Renderer semantics changed; old pools remain inspectable/exportable. Generate a fresh pool.")
+            existing_family = existing.get("family")
+            if (
+                isinstance(existing_family, dict)
+                and existing_family.get("name") == resolved.family.name
+                and existing_family.get("classes") != list(resolved.family.classes)
+            ):
+                raise ValueError(
+                    f"Family {resolved.family.name} class catalog changed "
+                    f"({existing_family.get('classes')} -> {list(resolved.family.classes)}); "
+                    "historical pools remain inspectable and exportable separately, but cannot resume into the new class contract. Generate a fresh pool."
+                )
             if existing.get("contract_hash") != resolved.contract_hash or existing.get("catalog_fingerprint") != catalog.fingerprint:
                 raise ValueError("Resume contract or asset catalog fingerprint does not match the existing run")
             if "generation_identity" in existing and existing["generation_identity"] != generation_identity(resolved, catalog):

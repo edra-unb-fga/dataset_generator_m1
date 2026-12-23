@@ -25,7 +25,7 @@ been verified; repairs link back to the delivery they complete.
 
 ## Decisions
 
-- One family describes one annotation task. `landing-pad` labels the whole flat rectangular pad.
+- One family describes one annotation task. `landing-pad` labels the entire panel as `landing_base` (square, ID 0) or `takeoff_base` (rectangle, ID 1).
   Landing/manometro remain maintained and share rendering/annotation primitives with the new task.
 - Multi-pad composers are starting configurations, not validated real-world count distributions.
 - Best effort preserves existing behavior. Require count rejects a candidate that cannot meet its
