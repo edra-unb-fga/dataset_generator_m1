@@ -222,9 +222,13 @@ def _select_config(root: Path, provided: str | Path | None, console: Console, as
     discovery = discover_composers(root)
     choices = [*discovery["managed"], *discovery["examples"]]
     if not choices:
-        family = ask("No composers found. Create family", choices=list(family_names()), default="landing")
-        path = root / "configs" / f"{family}.yaml"
-        return save_composer(default_composer(family), path)
+        while True:
+            family = ask(f"No composers found. Create one for {', '.join(family_names())}, or your own family YAML file", default="landing")
+            path = root / "configs" / f"{Path(family).stem}.yaml"
+            try:
+                return save_composer(default_composer(family, destination=path), path)
+            except (ValueError, FileNotFoundError) as exc:
+                console.print(str(exc))
     table = Table(title="Saved composers and shipped examples", expand=True)
     table.add_column("#")
     table.add_column("Kind")

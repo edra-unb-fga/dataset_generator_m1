@@ -46,6 +46,10 @@
       "additionalProperties": false,
       "properties": {
         "angle_degrees": {
+          "default": [
+            -180.0,
+            180.0
+          ],
           "maxItems": 2,
           "minItems": 2,
           "prefixItems": [
@@ -60,6 +64,7 @@
           "type": "array"
         },
         "mode": {
+          "default": "square",
           "enum": [
             "square",
             "circle"
@@ -75,10 +80,6 @@
           "type": "number"
         }
       },
-      "required": [
-        "mode",
-        "angle_degrees"
-      ],
       "title": "RotationPolicy",
       "type": "object"
     }
@@ -89,9 +90,16 @@
       "$ref": "#/$defs/AnnotationPolicy"
     },
     "class_mapping": {
+      "default": [
+        {
+          "class_template": "{class_name}",
+          "pattern": "^(?P<class_name>[^/]+)(?:/.+)?$"
+        }
+      ],
       "items": {
         "$ref": "#/$defs/ClassMappingRule"
       },
+      "minItems": 1,
       "title": "Class Mapping",
       "type": "array"
     },
@@ -119,9 +127,7 @@
   "required": [
     "schema_version",
     "name",
-    "classes",
-    "class_mapping",
-    "rotation"
+    "classes"
   ],
   "title": "FamilyDefinition",
   "type": "object"

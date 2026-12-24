@@ -5,7 +5,7 @@ build-backend = "setuptools.build_meta"
 [project]
 name = "dataset-generator-m1"
 version = "0.1.0"
-description = "Synthetic YOLO dataset generator for manometro and landing datasets."
+description = "Synthetic detection and segmentation datasets for flat objects."
 requires-python = ">=3.13"
 dependencies = [
   "albumentations>=2.0.8,<2.1",

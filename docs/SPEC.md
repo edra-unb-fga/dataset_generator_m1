@@ -44,7 +44,7 @@ start [--config COMPOSER]
 catalog list
 catalog show PROFILE-REFERENCE [--config COMPOSER]
 catalog promote --config COMPOSER --stage background|foreground|final --id ID
-configure --family landing-pad|landing|manometro --output COMPOSER
+configure --family landing-pad|landing|manometro|FAMILY.yaml --output COMPOSER
 resolve --config COMPOSER [--overrides FILE] [--set PATH=VALUE...]
 validate --config COMPOSER
 preview scenes --config COMPOSER [--variants VARIANTS] --samples N --output-dir DIR
@@ -109,11 +109,11 @@ explicitly names pixels or degrees. Appearance transforms are ordered `{id, type
 records and must exist with the given signature in the installed Albumentations version. Stable IDs
 are required by controlled studies and shipped profiles.
 
-Each packaged family definition supplies an ordered class catalog, ordered regex mapping rules, and its rotation policy. Every decoded foreground must match exactly one rule and one declared class. Background and foreground sampling support group and per-asset weights; configured and observed distributions are audit output.
+A family definition supplies an ordered class catalog, ordered regex mapping rules, and its rotation policy. It is either packaged (`builtin:family/NAME`) or a user YAML file that the composer names by path; only `schema_version`, `name` and `classes` are required. The default rule maps artwork to its first folder, or to its file name without a folder. Users cannot reuse a packaged family name. The definition, not its location, participates in the generation identity. Every decoded foreground must match exactly one rule and one declared class. Background and foreground sampling support group and per-asset weights; configured and observed distributions are audit output.
 
 ## 3. Resolution and catalog validation
 
-Composer resolution loads every referenced profile, packaged family definition, recipe catalog, profile
+Composer resolution loads every referenced profile, family definition, recipe catalog, profile
 metadata, and declared overrides into one immutable contract hash. The run records its reference graph,
 source hashes, profile metadata, and overrides. Validation must fail before generation on schema errors,
 unsupported transforms, invalid references or recipes, missing roots, decode failures, ambiguous class

@@ -79,11 +79,13 @@ def discover_images(paths: str | list[str], recursive: bool = True) -> list[Path
     return sorted(found)
 
 
-def _resolve_roots(paths: Iterable[str]) -> list[Path]:
+def _resolve_roots(paths: Iterable[str], composer_dir: Path) -> list[Path]:
+    """Look in the working directory first, then beside the composer."""
     roots: list[Path] = []
     for value in paths:
         path = Path(value)
-        roots.append(path.resolve())
+        beside = composer_dir / path
+        roots.append((beside if not path.exists() and beside.exists() else path).resolve())
     return roots
 
 
@@ -94,7 +96,10 @@ def _discover_records(roots: list[Path], recursive: bool) -> list[tuple[Path, Pa
             found.append((root, root.parent, f"root{root_index}/{root.name}"))
             continue
         if not root.is_dir():
-            raise FileNotFoundError(f"Asset root does not exist: {root}")
+            raise FileNotFoundError(
+                f"Asset root does not exist: {root}. Relative asset folders are looked up in the working "
+                "directory, then beside the composer. Set other folders under inline.assets in the composer. Built-in landing, landing-pad and manometro assets need a repository checkout."
+            )
         iterator = root.rglob("*") if recursive else root.glob("*")
         for path in iterator:
             if path.is_file() and path.suffix.lower() in IMAGE_EXTENSIONS:
@@ -178,7 +183,10 @@ def _map_foreground(relative_stem: str, resolved: ResolvedProfile) -> tuple[int,
         raise ValueError(f"Foreground {relative_stem} must match exactly one class rule; matched {matches}")
     class_name = matches[0]
     if class_name not in resolved.family.classes:
-        raise ValueError(f"Foreground {relative_stem} mapped to undeclared class {class_name}")
+        raise ValueError(
+            f"Foreground {relative_stem} mapped to undeclared class {class_name}; "
+            f"declared classes: {', '.join(resolved.family.classes)}"
+        )
     return resolved.family.classes.index(class_name), class_name
 
 
@@ -212,8 +220,8 @@ def _validate_weight_keys(records: tuple[AssetRecord, ...], source: object, labe
 def build_asset_catalog(resolved: ResolvedProfile) -> AssetCatalog:
     background_source = resolved.profile.assets.backgrounds
     foreground_source = resolved.profile.assets.foregrounds
-    background_roots = _resolve_roots(background_source.paths)
-    foreground_roots = _resolve_roots(foreground_source.paths)
+    background_roots = _resolve_roots(background_source.paths, resolved.config_path.parent)
+    foreground_roots = _resolve_roots(foreground_source.paths, resolved.config_path.parent)
     background_metadata = _load_background_metadata(resolved)
 
     backgrounds: list[AssetRecord] = []

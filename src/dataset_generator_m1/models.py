@@ -532,8 +532,8 @@ class ClassMappingRule(StrictModel):
 
 
 class RotationPolicy(StrictModel):
-    mode: Literal["square", "circle"]
-    angle_degrees: tuple[float, float]
+    mode: Literal["square", "circle"] = "square"
+    angle_degrees: tuple[float, float] = (-180.0, 180.0)
     probability: float = Field(default=1.0, ge=0.0, le=1.0)
 
 
@@ -547,8 +547,12 @@ class FamilyDefinition(StrictModel):
     schema_version: Literal[1]
     name: str = Field(pattern=r"^[a-z][a-z0-9-]*$")
     classes: tuple[str, ...]
-    class_mapping: tuple[ClassMappingRule, ...]
-    rotation: RotationPolicy
+    # By default a class is the first folder, or the file name for artwork without a folder.
+    class_mapping: tuple[ClassMappingRule, ...] = Field(
+        default=(ClassMappingRule(pattern=r"^(?P<class_name>[^/]+)(?:/.+)?$", class_template="{class_name}"),),
+        min_length=1,
+    )
+    rotation: RotationPolicy = Field(default_factory=RotationPolicy)
     annotation: AnnotationPolicy = Field(default_factory=AnnotationPolicy)
 
     @model_validator(mode="after")

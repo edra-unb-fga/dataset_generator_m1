@@ -13,7 +13,7 @@ from rich.prompt import Prompt
 from rich.table import Table
 
 from .catalog import list_profiles, show_profile
-from .config import dump_inline_lighting, load_profile, load_yaml_strict, _resolve_reference
+from .config import dump_inline_lighting, is_builtin_path, load_family_definition, load_profile, load_yaml_strict, _resolve_reference
 from .filters import SUPPORTED_TRANSFORMS, validate_transform_specs
 from .execution import format_execution_plan, resolve_worker_count
 from .families import family_names
@@ -27,6 +27,15 @@ NEW_COMPOSER_PROFILES = {
     "landing-pad": ("builtin:scene/coherent-varied", "builtin:appearance/coherent-balanced-scaled"),
     "manometro": ("builtin:scene/standard", "builtin:appearance/foreground-varied"),
 }
+# Flat artwork supplied by a user starts from the same profiles as the shipped pads.
+USER_FAMILY_PROFILES = NEW_COMPOSER_PROFILES["landing-pad"]
+
+
+def _portable_path(target: Path, base: Path) -> str:
+    try:
+        return Path(os.path.relpath(target, base)).as_posix()
+    except ValueError:  # Different Windows volumes cannot have a relative path.
+        return target.as_posix()
 
 
 def appearance_references(composer: str | Path | None = None) -> tuple[str, ...]:
@@ -70,19 +79,41 @@ def effect_catalog() -> dict[str, Any]:
     return payload
 
 
-def default_composer(family: str, *, appearance: str | None = None) -> dict[str, Any]:
-    if family not in family_names():
-        raise ValueError(f"Unknown family {family}; available: {', '.join(family_names())}")
+def default_composer(
+    family: str, *, appearance: str | None = None, destination: str | Path | None = None
+) -> dict[str, Any]:
+    """Start a composer from a built-in family name or a path to a user's family file."""
     scene = "builtin:scene/standard"
-    if appearance is None:
-        scene, appearance = NEW_COMPOSER_PROFILES.get(family, (scene, BASELINE_APPEARANCE))
+    if family in family_names():
+        if appearance is None:
+            scene, appearance = NEW_COMPOSER_PROFILES.get(family, (scene, BASELINE_APPEARANCE))
+        subjects = {
+            "family": f"builtin:family/{family}",
+            "run": f"builtin:run/{family}-standard",
+            "assets": f"builtin:assets/{family}",
+            "sampling": f"builtin:sampling/{family}-standard",
+        }
+        inline: dict[str, Any] = {}
+    else:
+        path = Path(family).resolve()
+        if not path.is_file():
+            raise ValueError(
+                f"Unknown family {family}; use {', '.join(family_names())}, or the path of your own family YAML file"
+            )
+        if appearance is None:
+            scene, appearance = USER_FAMILY_PROFILES
+        base = Path(destination).resolve().parent if destination is not None else Path.cwd()
+        subjects = {
+            "family": _portable_path(path, base),
+            "run": "builtin:run/standard",
+            "assets": "builtin:assets/standard",
+            "sampling": "builtin:sampling/standard",
+        }
+        inline = {"run": {"label": load_family_definition(path).name}}
     raw = {
         "schema_version": 2,
-        "family": f"builtin:family/{family}",
-        "run": f"builtin:run/{family}-standard",
-        "assets": f"builtin:assets/{family}",
+        **subjects,
         "output": "builtin:output/standard",
-        "sampling": f"builtin:sampling/{family}-standard",
         "scene": scene,
         "background_recipes": "builtin:background_recipes/standard",
         "background_mixing": "builtin:background_mixing/standard",
@@ -90,7 +121,7 @@ def default_composer(family: str, *, appearance: str | None = None) -> dict[str,
         "execution": "builtin:execution/standard",
         "telemetry": "builtin:telemetry/standard",
         "reporting": "builtin:reporting/standard",
-        "inline": {},
+        "inline": inline,
     }
     return _composer_payload(raw)
 
@@ -122,11 +153,7 @@ def copy_composer(source: str | Path, destination: str | Path) -> Path:
     def rebase(reference):
         if reference.startswith("builtin:"):
             return reference
-        target = _resolve_reference(reference, source)
-        try:
-            return Path(os.path.relpath(target, destination.parent)).as_posix()
-        except ValueError:  # Different Windows volumes cannot have a relative path.
-            return target.as_posix()
+        return _portable_path(_resolve_reference(reference, source), destination.parent)
 
     for subject in ("family", "run", "assets", "output", "sampling", "scene", "background_recipes",
                     "background_mixing", "execution", "telemetry", "reporting"):
@@ -141,11 +168,12 @@ def copy_composer(source: str | Path, destination: str | Path) -> Path:
     if recipes.get("recipe_file"):
         recipes["recipe_file"] = rebase(recipes["recipe_file"])
     # Recipe paths may be supplied by a referenced bundle, not only inline YAML.
-    document.setdefault("inline", {}).setdefault("background_recipes", {})["recipe_file"] = rebase(str(original.recipe_path))
+    if not is_builtin_path(original.recipe_path):
+        document.setdefault("inline", {}).setdefault("background_recipes", {})["recipe_file"] = rebase(str(original.recipe_path))
     if original.profile.assets.partition is not None:
         assets = original.profile.assets.model_dump(mode="json")
         assets["partition"]["manifest_file"] = rebase(assets["partition"]["manifest_file"])
-        document["inline"]["assets"] = assets
+        document.setdefault("inline", {})["assets"] = assets
     return save_composer(document, destination)
 
 
@@ -257,7 +285,7 @@ def configure_interactive(
     ask: Callable[..., str] = Prompt.ask,
 ) -> dict[str, Any]:
     console = console or Console()
-    document = default_composer(family, appearance=appearance)
+    document = default_composer(family, appearance=appearance, destination=destination)
     path = save_composer(document, destination)
     output = Path(output_dir)
     while True:
@@ -346,5 +374,5 @@ def configure_interactive(
 def configure_noninteractive(
     *, family: str, destination: str | Path, output_dir: str | Path, appearance: str | None = None
 ) -> dict[str, Any]:
-    path = save_composer(default_composer(family, appearance=appearance), destination)
+    path = save_composer(default_composer(family, appearance=appearance, destination=destination), destination)
     return configuration_summary(path, output_dir)

@@ -117,7 +117,7 @@ def build_parser() -> argparse.ArgumentParser:
     _common(catalog_promote)
 
     configure = commands.add_parser("configure", help="Author a saved schema-v2 composer in a guided cockpit")
-    configure.add_argument("--family", choices=family_names(), required=True)
+    configure.add_argument("--family", required=True, help=f"{', '.join(family_names())}, or the path of your own family YAML file")
     configure.add_argument("--output", required=True, help="Composer YAML to create or replace")
     configure.add_argument("--run-output-dir", help="Output directory used for the cockpit preflight estimate")
     configure.add_argument("--appearance", help="Built-in/workspace profile ID or YAML path (defaults by family)")

@@ -138,7 +138,12 @@ def test_copy_composer_handles_different_windows_volumes(tmp_path, monkeypatch):
         raise ValueError("path is on a different mount")
     monkeypatch.setattr("dataset_generator_m1.configurator.os.path.relpath", different_mount)
     copied = copy_composer(source, tmp_path / "composer.yaml")
-    assert Path(load_yaml_strict(copied)["inline"]["background_recipes"]["recipe_file"]).is_absolute()
+    assert "background_recipes" not in load_yaml_strict(copied).get("inline", {})
+    custom = tmp_path / "custom.yaml"
+    recipes = Path("examples/configs/background_recipes.yaml").resolve().as_posix()
+    custom.write_text(source.read_text() + f"inline:\n  background_recipes: {{recipe_file: '{recipes}'}}\n")
+    copied_custom = copy_composer(custom, tmp_path / "other" / "composer.yaml")
+    assert Path(load_yaml_strict(copied_custom)["inline"]["background_recipes"]["recipe_file"]).is_absolute()
     assert load_profile(copied).recipes == load_profile(source).recipes
 
 
