@@ -45,30 +45,35 @@ measured.
 - Foreground variation recovers over half of the added misses. Extra tilt adds nothing clear on top.
 - The empty-scene test uses the same object kinds as training. It does not show how the model handles
   unfamiliar objects.
-- Blender leads on box accuracy, but mostly because of how boxes are measured. See below.
+- Blender's lead on box accuracy came from how planar boxes were measured. See below.
 
 ### Box size
 
-Planar labels include every pixel above alpha 8 of 255, about 3% coverage. Blender labels come from sharp
-masks. Measured at half coverage, planar pad boxes would be about 0.6 px tighter per side, or 1% smaller
+Planar labels used to include every pixel above alpha 8 of 255, about 3% coverage. Blender labels come from sharp
+masks. Measured at half coverage, planar pad boxes are about 0.6 px tighter per side, or 1% smaller
 at the median. The trained models learned that difference: on the same Blender images, planar models draw
 boxes about 1% larger than the labels.
 
-The table rescales saved predictions around their centres, without retraining. The scorer keeps only
-predictions above confidence 0.1, so its values differ slightly from the first table.
+Three arms were retrained on the same images with labels re-measured at half coverage, using three seeds
+and the same number of training steps. Only the label edges changed.
 
-| mAP50–95 on all photos / unaugmented photos | As predicted | Boxes 1% smaller | Best size, chosen on other photos |
-|---|---|---|---|
-| 993 Blender | 90.5 / 89.6 | 92.5 / 92.3 | 92.8 / – |
-| 993 planar | 86.0 / 85.4 | 88.7 / 89.0 | 89.9 / – |
-| 3.2k planar, foreground variation and tilt | 86.3 / 85.4 | 89.4 / 88.4 | 92.5 / – |
+| Training images | mAP50–95, 3% labels | mAP50–95, half coverage | Missed, before and after | Desk alarms by seed, before | After |
+|---|---:|---:|---|---|---|
+| 993 Blender | 90.2 (unchanged labels) | – | 1.8% | 49, 62, 65 | – |
+| 993 planar | 86.7 | **90.9** | 2.0%, 1.9% | 66, 70, 52 | 66, 54, 55 |
+| 3.2k planar, foreground variation and tilt | 86.7 | **90.6** | 1.4%, 1.5% | 43, 59, 60 | 59, 56, 56 |
+| 3.2k planar, distractors and foreground variation | 85.3 | **88.6** | 7.3%, 8.3% | 5, 6, 8 | 17, 4, 5 |
 
-- Correcting only the planar label difference cuts the matched gap from 4.5 to 1.8 points on all photos,
-  and from 4.2 to 0.6 on unaugmented photos.
-- All models still draw boxes larger than the hand labels. With that offset removed from both, the matched
-  gap is 2.9 points, and the varied planar arm is level with Blender (92.5 against 92.8). That arm has
-  more images but the same number of training steps.
-- These are estimates. Retraining with half-coverage labels would confirm them.
+- With matched image counts, the planar arm is now level with Blender. Its seeds span 90.5–91.2 and
+  Blender's 89.7–90.6. The earlier gap came from label measurement, so it is not evidence for realism.
+- Detection changed little. The distractor arm missed slightly more pads, and one of its seeds raised more
+  desk alarms. The older distractor models trained on a T4 and the new ones on an L4.
+- All models still draw boxes 1–2% larger than the hand labels. After removing each model's remaining
+  offset, chosen on other photos, Blender scores 92.8, matched planar 91.7 and the varied planar arm 93.8.
+  This check uses a separate scorer on saved predictions.
+- The photo set is narrow and informed the design. Level scores here do not show equal results elsewhere.
+
+Built-in families now use half coverage. Other tables in this report use the older labels.
 
 ### Share of empty images
 
