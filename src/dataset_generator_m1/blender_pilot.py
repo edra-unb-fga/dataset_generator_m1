@@ -914,7 +914,7 @@ def export_yolo(root):
 
 def _export_yolo(root):
     """Optional bounded conversion. Never publish a partially labeled dataset."""
-    from .annotation_evidence import polygonize_coverage
+    from .annotation_evidence import polygonize_coverage, rasterize_polygon
     root=Path(root);coco=json.loads((root/'coco-visible.json').read_text())
     mapping={c['id']:index for index,c in enumerate(coco['categories'])}
     statuses={};fidelity=[];started=monotonic()
@@ -942,7 +942,7 @@ def _export_yolo(root):
                             p=polygonize_coverage(mask.astype(np.uint8)*255,alpha_threshold=8)
                             values=[v/(width if index%2==0 else height) for index,v in enumerate(np.asarray(p.polygon).ravel())]
                             serialized=np.asarray([float(f'{v:.6f}') for v in values]).reshape(-1,2)*[width,height]
-                            reconstructed=np.zeros(mask.shape,dtype=np.uint8);cv2.fillPoly(reconstructed,[np.rint(serialized).astype(np.int32)],1)
+                            reconstructed=rasterize_polygon(serialized,mask.shape)
                             union=np.logical_or(mask,reconstructed).sum()
                             fidelity.append({'annotation_id':a['id'],'components':p.components,'holes':p.holes,
                                 'serialized_iou':float(np.logical_and(mask,reconstructed).sum()/union),

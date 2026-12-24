@@ -21,7 +21,10 @@ class EncodedMaskEvidence:
 
 @dataclass(frozen=True)
 class PolygonProjection:
-    """A measured one-polygon projection of canonical raster mask evidence."""
+    """A measured one-polygon projection of canonical raster mask evidence.
+
+    Points lie on pixel edges: the first pixel spans 0 to 1, and coordinates may equal the image size.
+    """
 
     polygon: tuple[tuple[int, int], ...]
     reconstruction: np.ndarray
@@ -60,13 +63,43 @@ def _mask_iou(left: np.ndarray, right: np.ndarray) -> float:
     return 1.0 if union == 0 else float(np.logical_and(left, right).sum() / union)
 
 
+def rasterize_polygon(points: np.ndarray, shape: tuple[int, int]) -> np.ndarray:
+    """Fill pixels whose centre lies inside an edge-coordinate polygon (even-odd rule).
+
+    ``cv2.fillPoly`` also paints the border, which hides outlines that are too small.
+    """
+    height, width = shape
+    start = np.asarray(points, dtype=np.float64).reshape(-1, 2)
+    end = np.roll(start, -1, axis=0)
+    upper, lower = np.minimum(start[:, 1], end[:, 1]), np.maximum(start[:, 1], end[:, 1])
+    first = np.clip(np.ceil(upper - 0.5), 0, height).astype(int)
+    last = np.clip(np.ceil(lower - 0.5), 0, height).astype(int)
+    counts = last - first
+    edges = np.repeat(np.arange(len(start)), counts)
+    rows = np.arange(counts.sum()) - np.repeat(np.cumsum(counts) - counts, counts) + first[edges]
+    fraction = (rows + 0.5 - start[edges, 1]) / (end[edges, 1] - start[edges, 1])
+    crossings = start[edges, 0] + fraction * (end[edges, 0] - start[edges, 0])
+    columns = np.clip(np.ceil(crossings - 0.5), 0, width).astype(int)
+    toggles = np.zeros((height, width + 1), dtype=np.uint8)
+    np.bitwise_xor.at(toggles, (rows, columns), 1)
+    return np.bitwise_xor.accumulate(toggles[:, :width], axis=1)
+
+
+def _edge_contour(contour: np.ndarray) -> np.ndarray:
+    """Turn a contour traced at double size into the pixel-edge outline of the original mask."""
+    points = (contour[:, 0, :] + 1) // 2
+    return points[np.any(points != np.roll(points, 1, axis=0), axis=1)]
+
+
 def _merged_outer_contour(binary: np.ndarray) -> tuple[np.ndarray, int, int]:
-    contours, hierarchy = cv2.findContours(binary, cv2.RETR_CCOMP, cv2.CHAIN_APPROX_NONE)
+    # At double size, even and odd positions show which edge of the original pixel the contour follows.
+    enlarged = np.repeat(np.repeat(binary, 2, axis=0), 2, axis=1)
+    contours, hierarchy = cv2.findContours(enlarged, cv2.RETR_CCOMP, cv2.CHAIN_APPROX_NONE)
     if not contours:
         return np.empty((0, 2), dtype=np.int32), 0, 0
     parents = hierarchy[0] if hierarchy is not None else None
     outer = [
-        contour[:, 0, :]
+        _edge_contour(contour)
         for index, contour in enumerate(contours)
         if parents is None or int(parents[index][3]) < 0
     ]
@@ -109,19 +142,18 @@ def polygonize_coverage(
     y1, y2 = int(ys.min()), int(ys.max()) + 1
     binary = np.ascontiguousarray(binary_canvas[y1:y2, x1:x2])
     contour, components, holes = _merged_outer_contour(binary)
-    if len(contour) < 3:
-        raise ValueError("A segmentation instance must contain at least three contour points")
     source_area = max(1, int(binary.sum()))
     perimeter = float(cv2.arcLength(contour.reshape((-1, 1, 2)), True))
     epsilons = np.linspace(0.0, max(2.0, perimeter * 0.04), 48)
     candidates: list[tuple[int, float, float, np.ndarray, np.ndarray]] = []
     fallback: tuple[float, float, np.ndarray, np.ndarray] | None = None
+    previous: np.ndarray | None = None
     for epsilon in epsilons:
         candidate = cv2.approxPolyDP(contour.reshape((-1, 1, 2)), float(epsilon), True)[:, 0, :]
-        if len(candidate) < 3:
+        if len(candidate) < 3 or (previous is not None and np.array_equal(candidate, previous)):
             continue
-        reconstructed = np.zeros_like(binary)
-        cv2.fillPoly(reconstructed, [candidate.astype(np.int32)], 1)
+        previous = candidate
+        reconstructed = rasterize_polygon(candidate, binary.shape)
         iou = _mask_iou(binary, reconstructed)
         area_error = abs(int(reconstructed.sum()) - source_area) / source_area
         if fallback is None or (iou, -area_error, -len(candidate)) > (fallback[0], -fallback[1], -len(fallback[2])):

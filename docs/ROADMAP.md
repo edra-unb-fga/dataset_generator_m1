@@ -6,14 +6,13 @@ The [project board](https://github.com/orgs/edra-unb-fga/projects/13) shows prio
 
 ## Now: a sound base
 
-These come first because later studies and features depend on correct geometry and a usable tool.
+These come first because later studies and features depend on a usable tool.
 
 | Order | Work | Why |
 |---|---|---|
-| 1 | [#110](https://github.com/edra-unb-fga/dataset_generator_m1/issues/110) Correct outline labels | Segmentation outlines are too small, and very thin objects can stop a run. |
-| 2 | [#112](https://github.com/edra-unb-fga/dataset_generator_m1/issues/112) Reliable first dataset and resume | A new user can get an empty split, and a resumed run can miss lost images. |
-| 3 | [#111](https://github.com/edra-unb-fga/dataset_generator_m1/issues/111) Let users add their own objects | The generator cannot be a general tool while new objects need package edits. |
-| 4 | [#116](https://github.com/edra-unb-fga/dataset_generator_m1/issues/116) Release under Apache-2.0 | Others have no clear permission to use the public code. |
+| 1 | [#112](https://github.com/edra-unb-fga/dataset_generator_m1/issues/112) Reliable first dataset and resume | A new user can get an empty split, and a resumed run can miss lost images. |
+| 2 | [#111](https://github.com/edra-unb-fga/dataset_generator_m1/issues/111) Let users add their own objects | The generator cannot be a general tool while new objects need package edits. |
+| 3 | [#116](https://github.com/edra-unb-fga/dataset_generator_m1/issues/116) Release under Apache-2.0 | Others have no clear permission to use the public code. |
 
 **In parallel, when photos are available:** [#96](https://github.com/edra-unb-fga/dataset_generator_m1/issues/96) builds the final real test. It needs new pad sessions, empty
 scenes and 20–50 annotated dial photos. A public landing-pad dataset can be prepared first.
@@ -23,7 +22,7 @@ scenes and 20–50 annotated dial photos. A public landing-pad dataset can be pr
 | Work | Needs first |
 |---|---|
 | [#113](https://github.com/edra-unb-fga/dataset_generator_m1/issues/113) Lens distortion on part of a 2D dataset | Nothing |
-| [#84](https://github.com/edra-unb-fga/dataset_generator_m1/issues/84) Blender as an optional second engine | [#110](https://github.com/edra-unb-fga/dataset_generator_m1/issues/110) |
+| [#84](https://github.com/edra-unb-fga/dataset_generator_m1/issues/84) Blender as an optional second engine | Nothing |
 | [#98](https://github.com/edra-unb-fga/dataset_generator_m1/issues/98) Fair 2D and Blender comparison: the main study | [#84](https://github.com/edra-unb-fga/dataset_generator_m1/issues/84), [#96](https://github.com/edra-unb-fga/dataset_generator_m1/issues/96) |
 | [#115](https://github.com/edra-unb-fga/dataset_generator_m1/issues/115) Recover pad misses added by distractors | New tuning recordings from [#96](https://github.com/edra-unb-fga/dataset_generator_m1/issues/96) |
 | [#114](https://github.com/edra-unb-fga/dataset_generator_m1/issues/114) Model size against dataset size | [#96](https://github.com/edra-unb-fga/dataset_generator_m1/issues/96) |
