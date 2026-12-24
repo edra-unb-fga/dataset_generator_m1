@@ -7,6 +7,7 @@ provides chronological context and commands. Raw output may be absent from a che
 | Question | Retained evidence | Status and scope |
 | --- | --- | --- |
 | Which inputs should run on the Pi? | [Pad and Lipobag deployment screen](pi5-v1.md) | Development labels and converted CPU models. Board timing pending. |
+| Can a detector tell the two pad designs apart? | [Pad identity](pad-design-v2.md) | Mixed real and synthetic training. Validation photos share sessions with training. |
 | Which synthetic variation helps a detector? | [Synthetic-only variation](synthetic-variation-v1.md) | Three seeds per arm; narrow real pad photos, synthetic dials only. |
 | How do appearance and camera choices affect cost and visuals? | [Profile tradeoffs](profile-tradeoffs-v1/README.md), [augmentation](augmentation-heavy-v1/README.md), [native fog](native-fog-v1/README.md), [drone screen](drone-screen-v1/README.md) | Shipped appearance catalog and optional experimental presets; results are paired, local evidence. |
 | What happens to masks at edges? | [Alpha resampling](alpha-resampling-v1/README.md), [corrected pad baseline](corrected-pad-baseline-v1/README.md) | Historical correctness and baseline evidence; inspect each report for its contract. |

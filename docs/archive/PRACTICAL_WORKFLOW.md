@@ -1,5 +1,8 @@
 # Practical dataset workflow delivery
 
+> **Archived on 2026-12-24.** Kept for history. It does not describe current priorities or status. See the
+> [current roadmap](../ROADMAP.md) and [objectives](../OBJECTIVES.md).
+
 The product goal is a usable dataset tool with reusable internals: configure, preview, generate,
 interrupt, inspect and export with explicit content, limitations and costs. The normative current
 contract remains SPEC.md. This document records the approved delivery sequence; unchecked capabilities

@@ -70,8 +70,10 @@ durations currently configured in the project. Assign a cycle or date only when 
 plan has chosen one, and mark
 work **In progress** or **Done** only when that state is true. Preserve the user's separate approval
 gates for default promotion. If GitHub access or authorization is unavailable, continue local work
-and report the specific tracking update still needed. The project supplements `docs/ROADMAP.md`;
-update that file when priorities, capability boundaries or explicit deferrals materially change.
+and report the specific tracking update still needed. Issues own status, scope and finish lines. The board
+shows priority and progress. `docs/ROADMAP.md` gives only the order and reasons, without checkboxes or PR
+states. Update it when priorities, limits or deferrals change. A PR names its issue or says it has none.
+`docs/OBJECTIVES.md` owns the goals, research question and data rules.
 
 ## Minimum verification
 
