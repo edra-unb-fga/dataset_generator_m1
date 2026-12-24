@@ -27,8 +27,6 @@ def source_shapes(resolved):
     pixels = {"backgrounds": 0, "foregrounds": 0}
     cover = canvas
     resize_peak = 0
-    rotated = 0
-    aspect = 1.
     unknown = False
     for role in pixels:
         source = getattr(resolved.profile.assets, role)
@@ -48,9 +46,6 @@ def source_shapes(resolved):
                     # expanded raster and crop together. Keep each asset's
                     # dimensions correlated instead of combining unrelated maxima.
                     resize_peak = max(resize_peak, 24*w*h, 12*(w*h + expanded + canvas))
-                else:
-                    rotated = max(rotated, math.ceil((w+h)**2 / 2))
-                    aspect = max(aspect, w/h, h/w)
             except (OSError, ValueError, Image.DecompressionBombError):
                 unknown = True
     bg = pixels["backgrounds"] or 2*width*height
@@ -58,7 +53,6 @@ def source_shapes(resolved):
     return {
         "background_pixels": bg, "foreground_pixels": fg,
         "cover_pixels": cover, "background_resize_peak_bytes": resize_peak or max(24*bg,12*(bg+cover+canvas)),
-        "foreground_rotated_pixels": rotated or 2*fg, "foreground_max_aspect": aspect,
         "unknown_sources": unknown,
     }
 
@@ -140,21 +134,18 @@ def memory_components(resolved, workers, window, native_threads, shapes):
     selected = selected or resolved.recipes.recipes
     recipes = {name:recipe_peak_bytes(recipe,canvas,shapes) for name,recipe in selected.items()}
     background = max(recipes.values(), default=72*canvas)
-    # Foreground effects, rotation and resize run sequentially, after synthesis.
-    target_width = max(1,math.ceil(cw*resolved.profile.scene.camera.crop_scale[1]*resolved.profile.sampling.foreground_size[1]))
-    resized = math.ceil(target_width**2*shapes['foreground_max_aspect'])
-    foreground = max(64*shapes['foreground_pixels'],
-        4*(shapes['foreground_pixels']+shapes['foreground_rotated_pixels']),
-        4*(shapes['foreground_rotated_pixels']+resized))
+    # Foreground effects and resize run sequentially, after synthesis. Rotation is part of the output warp.
+    long_side = max(1,math.ceil(cw*resolved.profile.scene.camera.crop_scale[1]*resolved.profile.sampling.foreground_size[1]))
+    resized = long_side**2
+    foreground = max(64*shapes['foreground_pixels'], 4*(shapes['foreground_pixels']+resized))
     # Retain cropped boolean scene-plane alpha supports for collision checks.
-    support_crop = (target_width + 2) * (math.ceil(resized / target_width) + 2)
+    support_crop = (math.ceil(long_side*math.sqrt(2)) + 3)**2
     support_crops = (instances + 1) * support_crop
     retained_render = 7*canvas + (3+2*instances)*output + support_crops
     render = max(41*canvas+3*output, retained_render+foreground+52*output)
     if resolved.profile.scene.foreground_resampling == "premultiplied":
         # Float packed premultiplication/filter/unpremultiplication plus integer alpha.
-        foreground = max(foreground, 40*(shapes['foreground_pixels']+shapes['foreground_rotated_pixels']),
-                         40*(shapes['foreground_rotated_pixels']+resized))
+        foreground = max(foreground, 40*(shapes['foreground_pixels']+resized))
         render = max(render, retained_render+foreground+80*output)
     if resolved.profile.scene.compositing == "linear-srgb":
         # Output image and alpha persist while float RGB transfer/blending arrays

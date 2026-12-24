@@ -17,6 +17,7 @@ from .types import Asset
 IMAGE_EXTENSIONS = {".jpg", ".jpeg", ".png", ".bmp", ".webp"}
 _HASH_CACHE: dict[tuple[str, int, int], str] = {}
 _IMAGE_CACHE: dict[tuple[str, int, int], tuple[int, int, str, str]] = {}
+_CONTENT_CACHE: dict[tuple[str, int, int, int], tuple[int, int, int, int] | None] = {}
 
 
 @dataclass(frozen=True)
@@ -37,6 +38,13 @@ class AssetRecord:
     texture_kind: str | None = None
     approved_roles: tuple[str, ...] = ()
     material_id: str | None = None
+    content_box: tuple[int, int, int, int] | None = None
+
+    @property
+    def content_size(self) -> tuple[int, int]:
+        """Size of the drawn object, without transparent margins."""
+        x1, y1, x2, y2 = self.content_box or (0, 0, self.width, self.height)
+        return x2 - x1, y2 - y1
 
 
 @dataclass(frozen=True)
@@ -130,6 +138,17 @@ def _inspect_image(path: Path) -> tuple[int, int, str, str]:
     value = (width, height, mode, perceptual)
     _IMAGE_CACHE[key] = value
     return value
+
+
+def _content_box(path: Path, alpha_threshold: int) -> tuple[int, int, int, int] | None:
+    """Bounds of pixels above the threshold; None for fully transparent artwork."""
+    stat = path.stat()
+    key = (str(path), stat.st_size, stat.st_mtime_ns, alpha_threshold)
+    if key not in _CONTENT_CACHE:
+        with Image.open(path) as image:
+            alpha = image.convert("RGBA").getchannel("A")
+            _CONTENT_CACHE[key] = alpha.point(lambda value: 255 if value > alpha_threshold else 0).getbbox()
+    return _CONTENT_CACHE[key]
 
 
 def _group_for(path: Path, root: Path) -> str:
@@ -240,6 +259,7 @@ def build_asset_catalog(resolved: ResolvedProfile) -> AssetCatalog:
                 mode=mode,
                 class_id=class_id,
                 class_name=class_name,
+                content_box=_content_box(path, resolved.family.annotation.alpha_threshold),
             )
         )
 

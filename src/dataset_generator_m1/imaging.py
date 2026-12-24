@@ -65,9 +65,11 @@ def warp_rgba(image: np.ndarray, matrix: np.ndarray, size: tuple[int, int],
         borderMode=cv2.BORDER_CONSTANT, borderValue=0), premultiplied)
 
 
-def resize_rgba(image: np.ndarray, width: int, *, premultiplied: bool = False) -> np.ndarray:
-    height = max(1, round(image.shape[0] * width / image.shape[1]))
-    return _filter_rgba(image, lambda value: cv2.resize(value, (width, height),
+def resize_rgba(image: np.ndarray, size: int | tuple[int, int], *, premultiplied: bool = False) -> np.ndarray:
+    """Resize to ``(width, height)``, or to a width that keeps the aspect ratio."""
+    if isinstance(size, int):
+        size = size, max(1, round(image.shape[0] * size / image.shape[1]))
+    return _filter_rgba(image, lambda value: cv2.resize(value, size,
                         interpolation=cv2.INTER_AREA), premultiplied)
 
 
