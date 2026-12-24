@@ -15,7 +15,7 @@ from .annotation_evidence import visible_coverages
 from .backgrounds import BackgroundSample
 from .background_adaptation import adapt_foreground_to_background
 from .filters import TransformTrace, apply_pipeline_traced
-from .imaging import composite_linear_srgb, read_rgba, resize_rgba, rotate_rgba, visible_bbox, warp_rgba
+from .imaging import composite_linear_srgb, read_rgba, resize_rgba, warp_rgba
 from .scene_distractors import SceneDistractor, composite_distractors, sample_distractors
 from .scene_occlusion import SceneOccluder, composite_occluders, sample_occluders
 from .surface_effects import apply_scene_lighting, sample_lighting, sample_environmental_shade, sample_directional_shade
@@ -50,19 +50,29 @@ def derive_seed(seed: int, slot: int, candidate_attempt: int, stream_name: str) 
     return int.from_bytes(hashlib.sha256(payload).digest()[:8], "big", signed=False)
 
 
+def _object_size(asset: AssetRecord, long_side: float) -> tuple[float, float]:
+    """Unrotated width and height of an object whose longest side is ``long_side``."""
+    width, height = asset.content_size
+    scale = long_side / max(width, height, 1)
+    return width * scale, height * scale
+
+
 @dataclass(frozen=True)
 class PlannedInstance:
     asset: AssetRecord
     center: tuple[float, float]
-    width_fraction: float
+    size_fraction: float
     angle_degrees: float
     object_attempt: int = 0
+
+    def size(self, camera_width: float) -> tuple[float, float]:
+        return _object_size(self.asset, camera_width * self.size_fraction)
 
     def signature(self) -> dict[str, Any]:
         return {
             "asset": self.asset.content_hash,
             "center": [round(value, 9) for value in self.center],
-            "width_fraction": round(self.width_fraction, 9),
+            "size_fraction": round(self.size_fraction, 9),
             "angle_degrees": round(self.angle_degrees, 9),
         }
 
@@ -239,12 +249,10 @@ class ScenePlanner:
                     foreground_source.group_weights,
                     foreground_source.asset_weights,
                 )
-                width_fraction = float(geometry_rng.uniform(*self.profile.sampling.foreground_size))
+                size_fraction = float(geometry_rng.uniform(*self.profile.sampling.foreground_size))
                 rotation = self.resolved.family.rotation
                 angle = float(geometry_rng.uniform(*rotation.angle_degrees)) if geometry_rng.random() <= rotation.probability else 0.0
-                estimated_w = camera_w * width_fraction
-                aspect = asset.height / max(asset.width, 1)
-                estimated_h = estimated_w * aspect
+                estimated_w, estimated_h = _object_size(asset, camera_w * size_fraction)
                 radius_w = np.hypot(estimated_w, estimated_h) / 2.0
                 radius_h = radius_w
                 spacing_x = self.profile.sampling.bbox_spacing * camera_w
@@ -278,7 +286,7 @@ class ScenePlanner:
                             best_failed = candidate
                         continue
                     occupied.append(bbox)
-                    instances.append(PlannedInstance(asset, (center_x, center_y), width_fraction, angle, object_attempt))
+                    instances.append(PlannedInstance(asset, (center_x, center_y), size_fraction, angle, object_attempt))
                     placed = True
                     break
                 if not placed:
@@ -293,7 +301,7 @@ class ScenePlanner:
                             asset=asset.logical_path,
                             class_name=asset.class_name,
                             group=asset.group,
-                            scale=width_fraction,
+                            scale=size_fraction,
                             rotation_degrees=angle,
                             estimated_size=(estimated_w, estimated_h),
                             requested_objects=count,
@@ -336,20 +344,68 @@ class ScenePlanner:
                                       np.random.default_rng(derive_seed(seed,slot,candidate_attempt,"scene-occlusion"))),
             distractors=sample_distractors(
                 self.profile.scene.distractors, (float(camera_x), float(camera_y), float(camera_w), float(camera_h)),
-                [(*item.center, camera_w*item.width_fraction*float(np.hypot(1, item.asset.height/max(item.asset.width, 1)))/2)
+                [(*item.center, float(np.hypot(*item.size(camera_w)))/2)
                  for item in instances],
                 np.random.default_rng(derive_seed(seed, slot, candidate_attempt, "scene-distractors"))),
         )
 
 
-def _scene_support(alpha: np.ndarray, x: float, y: float, threshold: int) -> tuple[int, int, np.ndarray]:
-    """Rasterize a subpixel-translated foreground into a bounded, un-clipped scene crop."""
-    left, top = math.floor(x) - 1, math.floor(y) - 1
+def _scene_support(alpha: np.ndarray, raster_to_scene: np.ndarray, threshold: int) -> tuple[int, int, np.ndarray]:
+    """Rasterize a placed foreground into a bounded, un-clipped scene crop."""
     height, width = alpha.shape
-    matrix = np.array([[1., 0., x - left], [0., 1., y - top]], dtype=np.float64)
-    coverage = cv2.warpAffine(alpha, matrix, (width + 2, height + 2), flags=cv2.INTER_LINEAR,
+    x1, y1, x2, y2 = _transform_bbox(raster_to_scene, (-0.5, -0.5, width - 0.5, height - 0.5))
+    left, top = math.floor(x1), math.floor(y1)
+    size = (math.ceil(x2) - left + 1, math.ceil(y2) - top + 1)
+    matrix = raster_to_scene[:2].copy()
+    matrix[:, 2] -= (left, top)
+    coverage = cv2.warpAffine(alpha, matrix, size, flags=cv2.INTER_LINEAR,
                               borderMode=cv2.BORDER_CONSTANT, borderValue=0)
     return left, top, coverage > threshold
+
+
+def _pixel_centre(matrix: np.ndarray) -> np.ndarray:
+    """Convert a transform between continuous coordinates to pixel-centre coordinates.
+
+    OpenCV puts the centre of the first pixel at (0, 0); continuous coordinates put its corner there.
+    """
+    shift = np.array([[1.0, 0.0, 0.5], [0.0, 1.0, 0.5], [0.0, 0.0, 1.0]])
+    return np.linalg.inv(shift) @ matrix @ shift
+
+
+def _placement_transforms(
+    instance: PlannedInstance, camera_width: float
+) -> tuple[tuple[int, int], np.ndarray, np.ndarray]:
+    """Return the working raster size and artwork-to-scene and artwork-to-raster transforms.
+
+    The artwork is only reduced, never enlarged, before the final warp. Rotation belongs to the
+    transform, so it cannot change object size.
+    """
+    x1, y1, x2, y2 = instance.asset.content_box or (0, 0, instance.asset.width, instance.asset.height)
+    width, height = x2 - x1, y2 - y1
+    scale = camera_width * instance.size_fraction / max(width, height)
+    reduction = min(1.0, scale)
+    raster = max(1, round(width * reduction)), max(1, round(height * reduction))
+    to_raster = np.diag((raster[0] / width, raster[1] / height, 1.0)) @ np.array(
+        [[1.0, 0.0, -x1], [0.0, 1.0, -y1], [0.0, 0.0, 1.0]]
+    )
+    to_scene = np.eye(3)
+    to_scene[:2] = cv2.getRotationMatrix2D(((x1 + x2) / 2, (y1 + y2) / 2), instance.angle_degrees, scale)
+    to_scene[:2, 2] += (instance.center[0] - (x1 + x2) / 2, instance.center[1] - (y1 + y2) / 2)
+    return raster, _pixel_centre(to_scene), _pixel_centre(to_raster)
+
+
+def _support_outline(support: np.ndarray) -> np.ndarray:
+    """Convex outline of supported pixels in pixel-centre coordinates, including pixel corners."""
+    contours, _ = cv2.findContours(support.astype(np.uint8), cv2.RETR_EXTERNAL, cv2.CHAIN_APPROX_SIMPLE)
+    points = np.concatenate(contours)[:, 0, :].astype(np.float32)
+    corners = np.array([[-0.5, -0.5], [0.5, -0.5], [0.5, 0.5], [-0.5, 0.5]], dtype=np.float32)
+    return cv2.convexHull((points[:, None] + corners).reshape(-1, 1, 2))
+
+
+def _projected_bbox(matrix: np.ndarray, outline: np.ndarray) -> tuple[float, float, float, float]:
+    """Unclipped output box in continuous pixels, where the first pixel spans 0 to 1."""
+    points = cv2.perspectiveTransform(outline.astype(np.float64), matrix)[:, 0, :] + 0.5
+    return float(points[:, 0].min()), float(points[:, 1].min()), float(points[:, 0].max()), float(points[:, 1].max())
 
 
 def _supports_intersect(a: tuple[int, int, np.ndarray], b: tuple[int, int, np.ndarray]) -> bool:
@@ -369,7 +425,7 @@ def _bbox_from_mask(mask: np.ndarray, threshold: int = 8) -> BBox | None:
     return int(xs.min()), int(ys.min()), int(xs.max() + 1), int(ys.max() + 1)
 
 
-def _transform_bbox(matrix: np.ndarray, bbox: BBox) -> tuple[float, float, float, float]:
+def _transform_bbox(matrix: np.ndarray, bbox: tuple[float, float, float, float]) -> tuple[float, float, float, float]:
     x1, y1, x2, y2 = bbox
     points = np.array([[[x1, y1], [x2, y1], [x2, y2], [x1, y2]]], dtype=np.float32)
     transformed = cv2.perspectiveTransform(points, matrix.astype(np.float64))[0]
@@ -480,7 +536,6 @@ class SceneRenderer:
         rejected: list[dict[str, Any]] = []
         camera_w = plan.camera_rect[2]
         for index, instance in enumerate(plan.instances):
-            estimated_height = camera_w * instance.width_fraction * instance.asset.height / max(instance.asset.width, 1)
             common_rejection = {
                 "slot": plan.slot,
                 "candidate_attempt": plan.candidate_attempt,
@@ -488,9 +543,9 @@ class SceneRenderer:
                 "asset": instance.asset.logical_path,
                 "class_name": instance.asset.class_name,
                 "group": instance.asset.group,
-                "scale": instance.width_fraction,
+                "scale": instance.size_fraction,
                 "rotation_degrees": instance.angle_degrees,
-                "estimated_size": (camera_w * instance.width_fraction, estimated_height),
+                "estimated_size": instance.size(camera_w),
                 "requested_objects": plan.attempted_instances,
             }
             started = self.clock()
@@ -509,33 +564,34 @@ class SceneRenderer:
             effect_traces.extend(self._trace_record(trace, index) for trace in traces)
             started = self.clock()
             premultiplied = self.profile.scene.foreground_resampling == "premultiplied"
-            rgba = rotate_rgba(rgba, instance.angle_degrees, self.resolved.family.rotation.mode, premultiplied=premultiplied)
-            timings["foreground_rotation"] = timings.get("foreground_rotation", 0) + max(0, self.clock() - started)
-            target_width = max(1, int(round(camera_w * instance.width_fraction)))
-            started = self.clock()
-            rgba = resize_rgba(rgba, target_width, premultiplied=premultiplied)
+            if instance.asset.content_box is not None:
+                x1, y1, x2, y2 = instance.asset.content_box
+                rgba = rgba[y1:y2, x1:x2]
+            raster_size, asset_to_scene, asset_to_raster = _placement_transforms(instance, camera_w)
+            if raster_size != (rgba.shape[1], rgba.shape[0]):
+                rgba = resize_rgba(rgba, raster_size, premultiplied=premultiplied)
             timings["foreground_resize"] = timings.get("foreground_resize", 0) + max(0, self.clock() - started)
             started = self.clock()
-            local_bbox = visible_bbox(rgba, self.resolved.family.annotation.alpha_threshold)
-            if local_bbox is None:
+            threshold = self.resolved.family.annotation.alpha_threshold
+            local_support = rgba[:, :, 3] > threshold
+            if not local_support.any():
                 timings["foreground_visibility"] = timings.get("foreground_visibility", 0) + max(0, self.clock() - started)
                 rejected.append(build_rejection_record(**common_rejection, stage="renderer.alpha", reason="empty_alpha"))
                 continue
-            height, width = rgba.shape[:2]
-            top_left_x = instance.center[0] - width / 2.0
-            top_left_y = instance.center[1] - height / 2.0
-            asset_to_scene = np.array([[1.0, 0.0, top_left_x], [0.0, 1.0, top_left_y], [0.0, 0.0, 1.0]], dtype=np.float64)
             asset_to_output = plan.scene_to_output @ asset_to_scene
+            raster_to_scene = asset_to_scene @ np.linalg.inv(asset_to_raster)
+            raster_to_output = plan.scene_to_output @ raster_to_scene
+            full_bbox = _projected_bbox(raster_to_output, _support_outline(local_support))
             timings["foreground_visibility"] = timings.get("foreground_visibility", 0) + max(0, self.clock() - started)
             started = self.clock()
             if premultiplied:
-                warped = warp_rgba(rgba, asset_to_output, (out_w, out_h), premultiplied=True)
+                warped = warp_rgba(rgba, raster_to_output, (out_w, out_h), premultiplied=True)
                 warped_rgb, warped_alpha = warped[:, :, :3], warped[:, :, 3].copy()
                 # Retained coverage must not pin the full four-channel warp.
             else:
                 warped_rgb = cv2.warpPerspective(
                     rgba[:, :, :3],
-                    asset_to_output,
+                    raster_to_output,
                     (out_w, out_h),
                     flags=cv2.INTER_LINEAR,
                     borderMode=cv2.BORDER_CONSTANT,
@@ -543,7 +599,7 @@ class SceneRenderer:
                 )
                 warped_alpha = cv2.warpPerspective(
                     rgba[:, :, 3],
-                    asset_to_output,
+                    raster_to_output,
                     (out_w, out_h),
                     flags=cv2.INTER_LINEAR,
                     borderMode=cv2.BORDER_CONSTANT,
@@ -551,23 +607,21 @@ class SceneRenderer:
                 )
             timings["foreground_warp"] = timings.get("foreground_warp", 0) + max(0, self.clock() - started)
             started = self.clock()
-            clipped_bbox = _bbox_from_mask(warped_alpha, self.resolved.family.annotation.alpha_threshold)
+            clipped_bbox = _bbox_from_mask(warped_alpha, threshold)
             if clipped_bbox is None:
                 timings["foreground_visibility"] = timings.get("foreground_visibility", 0) + max(0, self.clock() - started)
-                projected = _transform_bbox(asset_to_output, local_bbox)
                 rejected.append(
                     build_rejection_record(
                         **common_rejection,
                         stage="renderer.visibility",
                         reason="outside_frame",
-                        projected_bbox=projected,
-                        clipped_sides=clipped_sides(projected, out_w, out_h),
+                        projected_bbox=full_bbox,
+                        clipped_sides=clipped_sides(full_bbox, out_w, out_h),
                         visibility=0.0,
-                        region=spatial_region((projected[0] + projected[2]) / 2, (projected[1] + projected[3]) / 2, out_w, out_h),
+                        region=spatial_region((full_bbox[0] + full_bbox[2]) / 2, (full_bbox[1] + full_bbox[3]) / 2, out_w, out_h),
                     )
                 )
                 continue
-            full_bbox = _transform_bbox(asset_to_output, local_bbox)
             full_area = max(1e-9, (full_bbox[2] - full_bbox[0]) * (full_bbox[3] - full_bbox[1]))
             clipped_area = float((clipped_bbox[2] - clipped_bbox[0]) * (clipped_bbox[3] - clipped_bbox[1]))
             visible_fraction = min(1.0, clipped_area / full_area)
@@ -586,9 +640,8 @@ class SceneRenderer:
                     )
                 )
                 continue
-            threshold = self.resolved.family.annotation.alpha_threshold
             support = warped_alpha > threshold
-            scene_support = _scene_support(rgba[:, :, 3], top_left_x, top_left_y, threshold)
+            scene_support = _scene_support(rgba[:, :, 3], raster_to_scene, threshold)
             if (any(_supports_intersect(scene_support, previous) for previous in scene_supports)
                     or any(np.any(support & (previous > threshold)) for previous in masks)):
                 rejected.append(build_rejection_record(
@@ -650,7 +703,7 @@ class SceneRenderer:
                     asset_to_scene=asset_to_scene,
                     asset_to_output=asset_to_output,
                     object_attempt=instance.object_attempt,
-                    sampled_scale=instance.width_fraction,
+                    sampled_scale=instance.size_fraction,
                     sampled_rotation_degrees=instance.angle_degrees,
                     requested_objects=plan.attempted_instances,
                     region=spatial_region((x1 + x2) / 2, (y1 + y2) / 2, out_w, out_h),

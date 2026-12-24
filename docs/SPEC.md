@@ -146,7 +146,11 @@ For each candidate it:
 
 The renderer composes each object-local transform with the same `scene_to_output` matrix used for the background. It warps RGB and alpha through the identical composed transform, rejects invisible or excessively truncated instances, and computes an axis-aligned detection box from final visible coverage at the family alpha threshold. Before compositing, it drops later instances whose transformed alpha support intersects any previously accepted target above the family alpha threshold; weaker edge overlap is permitted. The built-in families count pixels above alpha 127, about half coverage. Lower thresholds include faint edge pixels and make boxes larger than the object. Assets that never reach the family threshold are rejected as empty. It retains full projected coverage and final coverage after environmental occlusion. The default clipped/full transformed-box threshold is `0.70`. Incomplete background coverage is a fatal candidate geometry defect. Non-negative candidates with no accepted objects are rejected and retried.
 
-Square rotation preserves the full rotated canvas. Circle rotation returns the tight visible-alpha object. Appearance can change pixels but cannot change the plan, scene matrix, or annotations.
+`sampling.foreground_size` is the object's longest side before rotation, as a fraction of camera width. Transparent margins around the artwork do not count. Rotation belongs to the placement transform, so it cannot change object size, and the family rotation modes `square` and `circle` now behave the same. Placement reserves space from the same size. `sampled_scale` records the sampled fraction.
+
+`asset_to_scene` and `asset_to_output` start from the original artwork file. They use pixel-centre coordinates: the centre of the first pixel is `(0, 0)`. In pools with renderer semantics before `planar-surface-v4`, they start from an already rotated and resized copy, and size was the width of the rotated canvas. A square turned 45° was then about 71% of its intended size. Do not mix pools from before and after this change in one comparison.
+
+Appearance can change pixels but cannot change the plan, scene matrix, or annotations.
 
 Nested placement is not implemented. Its accepted future model is family-declared `typed-mixed`:
 `attached-local` composes child and parent transforms, while `projected-contained` independently places

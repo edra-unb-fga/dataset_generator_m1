@@ -104,6 +104,16 @@ Promotion creates `profiles/workspace/appearance.<stage>/<id>/` with all three b
 rewrites the composer; replace the inline stack with the returned workspace reference after reviewing the
 generated metadata. Resolution-equivalence is tested.
 
+## Object size
+
+`sampling.foreground_size: [0.10, 0.21]` draws each object's longest side, before rotation, as a fraction
+of the camera width. Transparent margins in the artwork do not count.
+
+Before renderer version `planar-surface-v4`, the setting was the width of the rotated image, so rotated
+squares came out smaller. If you saved your own sizes, multiply them by about 0.8 for square artwork that
+rotates freely to keep a similar average. Round artwork in the `landing` family needs no change. The
+built-in pad and dial profiles are already adjusted.
+
 ## Override precedence
 
 Use a versioned override file for experiments and repeated `--set` for deliberate leaf changes:

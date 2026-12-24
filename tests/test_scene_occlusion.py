@@ -22,7 +22,7 @@ def setup_scene(count=1, floor=.25, family="landing-pad"):
     catalog=build_asset_catalog(resolved)
     plan=ScenePlanner(resolved,catalog).plan(0,0)
     # Known planar projection, deterministic source fixture; placements isolated from random tests.
-    instances=tuple(replace(plan.instances[0],center=(64.+i*64,96.),angle_degrees=0,width_fraction=.25,object_attempt=i) for i in range(count))
+    instances=tuple(replace(plan.instances[0],center=(64.+i*64,96.),angle_degrees=0,size_fraction=.25,object_attempt=i) for i in range(count))
     matrix=np.array([[1.,0,-32],[0,1,-32],[0,0,1]])
     plan=replace(plan,canvas_size=(192,192),camera_rect=(32.,32.,128.,128.),scene_to_output=matrix,
                  instances=instances,attempted_instances=count,intentional_negative=False,occluders=())
@@ -109,13 +109,14 @@ def test_colliding_later_target_is_dropped_before_composition():
 def test_scene_support_detects_out_of_frame_overlap_and_ignores_faint_edges():
     alpha=np.zeros((8,8),np.uint8)
     alpha[2:6,2:6]=255
+    at=lambda x, y: np.array([[1., 0., x], [0., 1., y], [0., 0., 1.]])
     # Both targets are completely outside a hypothetical frame, but overlap in scene space.
-    a=_scene_support(alpha, -50.0, -50.0, 8)
-    b=_scene_support(alpha, -49.0, -50.0, 8)
+    a=_scene_support(alpha, at(-50.0, -50.0), 8)
+    b=_scene_support(alpha, at(-49.0, -50.0), 8)
     assert _supports_intersect(a,b)
     faint=np.full((8,8),8,np.uint8)
-    assert not _supports_intersect(a,_scene_support(faint,-50.0,-50.0,8))
-    assert not _supports_intersect(a,_scene_support(alpha,-20.0,-20.0,8))
+    assert not _supports_intersect(a,_scene_support(faint, at(-50.0, -50.0), 8))
+    assert not _supports_intersect(a,_scene_support(alpha, at(-20.0, -20.0), 8))
 
 
 @pytest.mark.parametrize('family', ['landing-pad', 'landing', 'manometro'])

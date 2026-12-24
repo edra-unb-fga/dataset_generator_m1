@@ -1,5 +1,5 @@
 """Rendering/annotation upgrade boundary; old pools remain readable, never mixed by resume."""
-RENDERER_SEMANTICS = 'planar-surface-v3.2'
+RENDERER_SEMANTICS = 'planar-surface-v4'
 
 
 def contract_profile(profile) -> dict:

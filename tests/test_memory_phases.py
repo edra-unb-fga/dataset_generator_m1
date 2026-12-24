@@ -54,13 +54,15 @@ def test_early_output_stays_live_through_later_expensive_nodes():
     assert plan_execution(with_recipes({'r':early})).estimated_peak_bytes>plan_execution(with_recipes({'r':late})).estimated_peak_bytes
 
 
-def test_extreme_foreground_aspect_accounts_for_resize(tmp_path):
+def test_foreground_estimate_follows_source_pixels_not_aspect(tmp_path):
     value=with_recipes({'r':chain(4)})
     def estimate(dimensions):
         path=tmp_path/f'{dimensions[0]}-{dimensions[1]}.png';Image.new('RGBA',dimensions).save(path)
         assets=value.profile.assets.model_copy(update={'foregrounds':value.profile.assets.foregrounds.model_copy(update={'paths':(str(path),)})})
         return plan_execution(value.model_copy(update={'profile':value.profile.model_copy(update={'assets':assets})}))
-    assert estimate((2,4000)).estimated_peak_bytes>estimate((100,100)).estimated_peak_bytes
+    # The longest side bounds the resized object, so a narrow source cannot grow into a huge raster.
+    assert estimate((2,4000)).estimated_peak_bytes<=estimate((100,100)).estimated_peak_bytes
+    assert estimate((4000,4000)).estimated_peak_bytes>estimate((100,100)).estimated_peak_bytes
 
 
 def test_multiband_after_wide_linear_blends_covers_actual_array_allocations():

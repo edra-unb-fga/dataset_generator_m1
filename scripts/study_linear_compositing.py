@@ -72,8 +72,8 @@ def main():
                 instance = plan.instances[0]
                 x, y = instance.center
                 # A narrow translucent rectangle is anchored to the selected object.
-                half_width = plan.camera_rect[2]*instance.width_fraction*.12
-                half_height = plan.camera_rect[2]*instance.width_fraction*.45
+                half_width = plan.camera_rect[2]*instance.size_fraction*.12
+                half_height = plan.camera_rect[2]*instance.size_fraction*.45
                 blocker = SceneOccluder('debris', ((x-half_width,y-half_height),(x+half_width,y-half_height),
                     (x+half_width,y+half_height),(x-half_width,y+half_height)), (34, 72, 22), .55)
                 fixture = replace(plan, occluders=(blocker,) if with_occlusion else ())
