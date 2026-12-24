@@ -53,7 +53,7 @@ def test_generation_pool_is_auditable_and_resumable(tmp_path: Path) -> None:
         "full_instance_coverage": True,
         "visible_instance_coverage": True,
     }
-    assert manifest["annotation_policy"] == {"alpha_threshold": 8, "default_mask_semantics": "visible"}
+    assert manifest["annotation_policy"] == {"alpha_threshold": 127, "default_mask_semantics": "visible"}
     assert manifest["preflight"]["status"] == "valid"
     assert manifest["preflight"]["receipt_binding"]["value"]["workers"] == 1
     samples = [json.loads(line) for line in (pool / "samples.jsonl").read_text(encoding="utf-8").splitlines()]

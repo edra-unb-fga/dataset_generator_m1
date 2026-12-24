@@ -194,8 +194,8 @@ generator through general variation, using pads and dials as examples.
 
 - [ ] Recover the pad misses added by distractors, once the new pad tuning set above exists.
 - [x] Check planar box size against labels before attributing the Blender gap to realism. Loose planar
-  labels explain over half of it; see the study.
-- [ ] Measure planar boxes at half coverage instead of 3%, then retrain to confirm the effect.
+  labels caused it; see the study.
+- [x] Measure planar boxes at half coverage instead of 3%. Retraining made the matched planar arm level with Blender.
 - [ ] Apply lens distortion to part of a planar dataset, moving images and labels together.
 - [ ] Compare model size with dataset size on a harder test set.
 - [ ] Explore landmarks for symmetric patterns.

@@ -4,7 +4,7 @@
       "additionalProperties": false,
       "properties": {
         "alpha_threshold": {
-          "default": 8,
+          "default": 127,
           "maximum": 254,
           "minimum": 0,
           "title": "Alpha Threshold",

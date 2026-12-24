@@ -538,7 +538,8 @@ class RotationPolicy(StrictModel):
 
 
 class AnnotationPolicy(StrictModel):
-    alpha_threshold: int = Field(default=8, ge=0, le=254)
+    # Half coverage: lower values count faint antialiased edges and make boxes about half a pixel loose per side.
+    alpha_threshold: int = Field(default=127, ge=0, le=254)
     default_mask_semantics: Literal["visible", "full"] = "visible"
 
 

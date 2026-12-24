@@ -516,7 +516,7 @@ class SceneRenderer:
             rgba = resize_rgba(rgba, target_width, premultiplied=premultiplied)
             timings["foreground_resize"] = timings.get("foreground_resize", 0) + max(0, self.clock() - started)
             started = self.clock()
-            local_bbox = visible_bbox(rgba)
+            local_bbox = visible_bbox(rgba, self.resolved.family.annotation.alpha_threshold)
             if local_bbox is None:
                 timings["foreground_visibility"] = timings.get("foreground_visibility", 0) + max(0, self.clock() - started)
                 rejected.append(build_rejection_record(**common_rejection, stage="renderer.alpha", reason="empty_alpha"))
