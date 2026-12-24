@@ -26,6 +26,7 @@ The [round-one report](docs/experiments/planar-surfaces-v1/README.md) separates 
 
 ## Find your starting point
 
+- To use **your own object**, follow [your first object](docs/FIRST_OBJECT.md). It needs one picture and a short text file.
 - Use the workflow below for the shipped 2D generator; the annotation family describes the target
   and annotation rules, while a scene preset describes its visual context. See [scene presets](docs/SCENE_PRESETS.md).
 - Browse [study evidence](docs/experiments/README.md) by question, or read the [retention guide](docs/EXPERIMENT_RETENTION.md) before handling raw runs.

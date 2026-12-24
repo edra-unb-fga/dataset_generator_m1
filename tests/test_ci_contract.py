@@ -16,6 +16,7 @@ def test_supported_python_range_and_fast_matrix_are_aligned() -> None:
     assert "cancel-in-progress: true" in workflow
     assert "matrix.python-version == '3.14'" in workflow
     assert "uv build --quiet" in workflow
+    assert "GUIDE_PYTHON=" in workflow
 
 
 def test_full_cli_workflow_is_opt_in_and_covers_both_families() -> None:

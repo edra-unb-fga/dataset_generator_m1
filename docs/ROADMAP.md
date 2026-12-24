@@ -10,8 +10,7 @@ These come first because later studies and features depend on a usable tool.
 
 | Order | Work | Why |
 |---|---|---|
-| 1 | [#111](https://github.com/edra-unb-fga/dataset_generator_m1/issues/111) Let users add their own objects | The generator cannot be a general tool while new objects need package edits. |
-| 2 | [#116](https://github.com/edra-unb-fga/dataset_generator_m1/issues/116) Release under Apache-2.0 | Others have no clear permission to use the public code. |
+| 1 | [#116](https://github.com/edra-unb-fga/dataset_generator_m1/issues/116) Release under Apache-2.0 | Others have no clear permission to use the public code. |
 
 **In parallel, when photos are available:** [#96](https://github.com/edra-unb-fga/dataset_generator_m1/issues/96) builds the final real test. It needs new pad sessions, empty
 scenes and 20–50 annotated dial photos. A public landing-pad dataset can be prepared first.

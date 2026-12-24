@@ -32,6 +32,13 @@ jobs:
         run: git diff --exit-code -- docs/schema
       - if: matrix.python-version == '3.14'
         run: uv build --quiet
+      - if: matrix.python-version == '3.14'
+        name: Follow the first-object guide with only the built wheel
+        shell: bash
+        run: |
+          uv venv --quiet "$RUNNER_TEMP/guide"
+          uv pip install --quiet --python "$RUNNER_TEMP/guide/bin/python" dist/*.whl
+          GUIDE_PYTHON="$RUNNER_TEMP/guide/bin/python" uv run pytest -q tests/test_first_object_guide.py
       - run: uv run pytest -q
       - run: uv lock --check --project packages/vision_runs
       - run: uv run python -m unittest discover -s packages/vision_runs/tests

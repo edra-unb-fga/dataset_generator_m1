@@ -104,6 +104,17 @@ Promotion creates `profiles/workspace/appearance.<stage>/<id>/` with all three b
 rewrites the composer; replace the inline stack with the returned workspace reference after reviewing the
 generated metadata. Resolution-equivalence is tested.
 
+## Your own object
+
+`--family` accepts a built-in family name or the path of your own family YAML file. The composer stores that
+path relative to itself. [Your first object](FIRST_OBJECT.md) shows the whole process.
+
+A composer for your own family uses `builtin:run/standard`, `builtin:sampling/standard` and
+`builtin:assets/standard`, with the same scene and appearance as the landing pads. Only the `family`, `run`,
+`assets` and `sampling` profiles named after a shipped family are limited to it. Each of their READMEs says why.
+
+Relative asset folders are looked up in the working directory first, then beside the composer.
+
 ## Object size
 
 `sampling.foreground_size: [0.10, 0.21]` draws each object's longest side, before rotation, as a fraction

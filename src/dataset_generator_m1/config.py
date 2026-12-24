@@ -66,6 +66,32 @@ def _builtin_root() -> Path:
     return Path(__file__).with_name("profiles") / "builtin"
 
 
+def is_builtin_path(path: Path) -> bool:
+    return path.resolve().is_relative_to(_builtin_root().resolve())
+
+
+def load_family_definition(path: str | Path) -> FamilyDefinition:
+    """Load a user's family file; packaged names stay reserved for packaged definitions."""
+    path = Path(path)
+    try:
+        family = FamilyDefinition.model_validate(load_yaml_strict(path))
+    except ValidationError as exc:
+        raise ValueError(f"Invalid family file {path}: {exc}") from exc
+    if _family_path(family.name).exists():
+        raise ValueError(f"Family name {family.name} belongs to a built-in family; choose another name in {path}")
+    return family
+
+
+def _user_family_path(reference: str, composer_path: Path) -> Path | None:
+    """A family reference may name a definition file directly instead of a profile bundle."""
+    if reference.startswith(("builtin:", "workspace:")):
+        return None
+    path = _resolve_reference(reference, composer_path)
+    if not path.is_file():
+        raise ValueError(f"Family file does not exist: {reference} -> {path}")
+    return None if "subject" in load_yaml_strict(path) else path
+
+
 def _resolve_reference(value: str, config_path: Path, expected_subject: str | None = None) -> Path:
     if value.startswith("builtin:"):
         identity = value.removeprefix("builtin:")
@@ -142,7 +168,11 @@ def _load_bundle(
         value = _merge_bundle_value(subject, value, parent_value)
         sources.extend(parent_sources)
         metadata.extend(parent_metadata)
-    value = _merge_bundle_value(subject, value, bundle.value)
+    own = bundle.value
+    if subject == "background_recipes" and reference.startswith("builtin:"):
+        # Packaged recipes sit beside their profile, so they work without a repository checkout.
+        own = {**own, "recipe_file": path.with_name(own["recipe_file"]).as_posix()}
+    value = _merge_bundle_value(subject, value, own)
     sources.append(path)
     metadata_path = path.with_name("metadata.json")
     readme_path = path.with_name("README.md")
@@ -201,6 +231,9 @@ def _merge_inline(base: dict[str, Any], inline: dict[str, Any]) -> dict[str, Any
 
 def resolve_family_name(reference: str, composer_path: str | Path) -> str:
     """Resolve a family reference without relying on its spelling or location."""
+    user_family = _user_family_path(reference, Path(composer_path).resolve())
+    if user_family is not None:
+        return load_family_definition(user_family).name
     value, _, _, _ = _load_bundle(reference, Path(composer_path).resolve(), 'family')
     name = value.get('family')
     if not isinstance(name, str) or not name:
@@ -245,6 +278,13 @@ def load_profile(
     sources: list[Path] = [config_path, *override_sources]
     metadata: list[dict[str, Any]] = []
     graph: dict[str, Any] = {}
+    user_family = _user_family_path(composer.family, config_path)
+    if user_family is not None:
+        family_definition = load_family_definition(user_family)
+        resolved_values["family"] = family_definition.name
+        sources.append(user_family)
+        graph["family"] = {"reference": composer.family, "path": user_family.as_posix(), "extends": []}
+        references.pop("family")
     for subject, reference in references.items():
         value, found_sources, found_metadata, node = _load_bundle(reference, config_path, subject)
         inline_model = getattr(composer.inline, subject, None)
@@ -326,7 +366,10 @@ def load_profile(
     try:
         profile = GenerationProfile.model_validate(resolved_values)
         validate_appearance(profile.appearance.background, profile.appearance.foreground, profile.appearance.final)
-        family = FamilyDefinition.model_validate(load_yaml_strict(_family_path(profile.family)))
+        family = (
+            family_definition if user_family is not None
+            else FamilyDefinition.model_validate(load_yaml_strict(_family_path(profile.family)))
+        )
         recipe_path = _resolve_reference(profile.background_synthesis.recipe_file, config_path)
         recipes = RecipeCatalog.model_validate(load_yaml_strict(recipe_path))
     except (ValidationError, FileNotFoundError) as exc:
@@ -345,7 +388,7 @@ def load_profile(
     unknown_recipes = set(profile.background_synthesis.recipe_weights) - set(recipes.recipes)
     if unknown_recipes:
         raise ValueError(f"Unknown background recipe weights: {sorted(unknown_recipes)}")
-    sources.extend([_family_path(profile.family), recipe_path])
+    sources.extend([recipe_path] if user_family is not None else [_family_path(profile.family), recipe_path])
     if profile.assets.partition is not None:
         partition_path = Path(profile.assets.partition.manifest_file)
         if not partition_path.is_absolute():

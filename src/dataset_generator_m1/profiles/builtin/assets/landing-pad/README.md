@@ -8,3 +8,5 @@ Uses the maintained ground backgrounds and base artwork in `foregrounds/landing_
 Replace the foreground root in a local composer with your own artwork following those class stems or
 subdirectories; both declared classes must be populated and unrecognized filenames fail validation.
 Every non-transparent pixel belongs to its mapped pad class.
+
+Specific to `landing-pad`: it reads artwork from the repository, so it needs a checkout. Use `builtin:assets/standard` for your own images.
