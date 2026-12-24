@@ -4,8 +4,9 @@ import json
 import os
 import platform
 import subprocess
+from concurrent.futures import ThreadPoolExecutor
 from importlib.metadata import PackageNotFoundError, version
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from pathlib import Path
 from time import perf_counter_ns
 from typing import Any
@@ -164,12 +165,63 @@ def _draw_segmentation_qa(
     return panel
 
 
+_DEPENDENCIES = ("albumentations", "numpy", "opencv-python-headless", "pydantic", "rich", "psutil", "PyYAML", "Pillow")
+# Versions that can change pixels, so a resumed pool may mix slightly different images.
+_PIXEL_DEPENDENCIES = ("albumentations", "numpy", "opencv-python-headless", "Pillow")
+
+
+def require_resumable(existing: Any, resolved: ResolvedProfile, catalog: AssetCatalog) -> None:
+    """Accept any change that leaves every scene unchanged; refuse all others.
+
+    Slots do not depend on the image count, so a pool may grow. Workers, QA and
+    telemetry settings and file locations are outside the generation identity.
+    """
+    from .renderer_version import RENDERER_SEMANTICS
+
+    if not isinstance(existing, dict) or existing.get("schema_version", 1) != 2:
+        raise ValueError("Pool schema v1 remains auditable/exportable but cannot resume as pool schema v2; generate a new pool")
+    if existing.get("renderer_semantics") != RENDERER_SEMANTICS:
+        raise ValueError("Renderer semantics changed; old pools remain inspectable/exportable. Generate a fresh pool.")
+    existing_family = existing.get("family")
+    if (
+        isinstance(existing_family, dict)
+        and existing_family.get("name") == resolved.family.name
+        and existing_family.get("classes") != list(resolved.family.classes)
+    ):
+        raise ValueError(
+            f"Family {resolved.family.name} class catalog changed "
+            f"({existing_family.get('classes')} -> {list(resolved.family.classes)}); "
+            "historical pools remain inspectable and exportable separately, but cannot resume into the new class contract. Generate a fresh pool."
+        )
+    if existing.get("catalog_fingerprint") != catalog.fingerprint:
+        raise ValueError("Cannot resume: the asset catalog fingerprint changed (artwork, backgrounds or their metadata). Generate a fresh pool.")
+    if "generation_identity" not in existing:
+        if existing.get("contract_hash") != resolved.contract_hash:
+            raise ValueError("Resume contract does not match the existing run")
+        return
+    recorded = int(existing["profile"]["run"]["num_images"])
+    run = resolved.profile.run.model_copy(update={"num_images": recorded})
+    same_count = resolved.model_copy(update={"profile": resolved.profile.model_copy(update={"run": run})})
+    if existing["generation_identity"] != generation_identity(same_count, catalog):
+        raise ValueError(
+            "Cannot resume: the generation identity changed, so new images would not match the existing ones. "
+            "Only the image count, workers, QA and telemetry settings may differ. Generate a fresh pool."
+        )
+    if resolved.profile.run.num_images < recorded:
+        raise ValueError(
+            f"Cannot resume with {resolved.profile.run.num_images} images: this pool was created for {recorded}, and a pool can only grow"
+        )
+
+
 @dataclass
 class RunStore:
     root: Path
     resolved: ResolvedProfile
     catalog: AssetCatalog
     run_id: str
+    label: str
+    contract_hash: str
+    resume_report: dict[str, Any] | None = field(default=None)
 
     @classmethod
     def open(
@@ -190,28 +242,32 @@ class RunStore:
         if root.exists() and not run_path.is_file() and any(item.name != "coordinator.lock" for item in root.iterdir()):
             raise ValueError("Cannot resume a nonempty pool without run.json")
         root.mkdir(parents=True, exist_ok=True)
+        label, contract_hash = resolved.profile.run.label, resolved.contract_hash
+        resume_report: dict[str, Any] | None = None
         from .renderer_version import RENDERER_SEMANTICS
         if run_path.exists():
             existing = json.loads(run_path.read_text(encoding="utf-8"))
-            if not isinstance(existing, dict) or existing.get("schema_version", 1) != 2:
-                raise ValueError("Pool schema v1 remains auditable/exportable but cannot resume as pool schema v2; generate a new pool")
-            if existing.get("renderer_semantics") != RENDERER_SEMANTICS:
-                raise ValueError("Renderer semantics changed; old pools remain inspectable/exportable. Generate a fresh pool.")
-            existing_family = existing.get("family")
-            if (
-                isinstance(existing_family, dict)
-                and existing_family.get("name") == resolved.family.name
-                and existing_family.get("classes") != list(resolved.family.classes)
-            ):
-                raise ValueError(
-                    f"Family {resolved.family.name} class catalog changed "
-                    f"({existing_family.get('classes')} -> {list(resolved.family.classes)}); "
-                    "historical pools remain inspectable and exportable separately, but cannot resume into the new class contract. Generate a fresh pool."
-                )
-            if existing.get("contract_hash") != resolved.contract_hash or existing.get("catalog_fingerprint") != catalog.fingerprint:
-                raise ValueError("Resume contract or asset catalog fingerprint does not match the existing run")
-            if "generation_identity" in existing and existing["generation_identity"] != generation_identity(resolved, catalog):
-                raise ValueError("Resume generation identity does not match the existing run")
+            require_resumable(existing, resolved, catalog)
+            # File names derive from these, so a resumed pool keeps its originals.
+            run_id, label, contract_hash = existing["run_id"], existing.get("label", label), existing["contract_hash"]
+            recorded = int(existing["profile"]["run"]["num_images"])
+            requested = resolved.profile.run.num_images
+            dependencies = existing.get("provenance", {}).get("dependencies", {})
+            resume_report = {
+                "previous_target": recorded,
+                "target": requested,
+                "software_changes": {
+                    name: {"pool": dependencies[name], "current": _package_version(name)}
+                    for name in _PIXEL_DEPENDENCIES
+                    if name in dependencies and dependencies[name] != _package_version(name)
+                },
+            }
+            if requested > recorded:
+                existing["profile"]["run"]["num_images"] = requested
+                existing.setdefault("growth", []).append({"from": recorded, "to": requested})
+                if "generation_identity" in existing:
+                    existing["generation_identity"] = generation_identity(resolved, catalog)
+                _atomic_json(run_path, existing)
         else:
             provenance = {
                 "generator_version": _package_version("dataset-generator-m1") or "0.1.0",
@@ -226,7 +282,7 @@ class RunStore:
                 },
                 "dependencies": {
                     name: _package_version(name)
-                    for name in ("albumentations", "numpy", "opencv-python-headless", "pydantic", "rich", "psutil", "PyYAML", "Pillow")
+                    for name in _DEPENDENCIES
                 },
                 "git": _git_provenance(),
             }
@@ -274,7 +330,50 @@ class RunStore:
             _atomic_jsonl(root / "samples.jsonl", sample_state)
         if rejection_state:
             _atomic_jsonl(root / "rejections.jsonl", rejection_state)
-        return cls(root, resolved, catalog, run_id)
+        store = cls(root, resolved, catalog, run_id, label, contract_hash)
+        if resume_report is not None:
+            resume_report["damaged_slots"] = store._discard_damaged_samples()
+            store.resume_report = resume_report
+        return store
+
+    def _sample_problem(self, record: dict[str, Any]) -> str | None:
+        """Read back one committed sample; return why it is unusable, if it is."""
+        try:
+            with Image.open(self.root / record["image_path"]) as image:
+                image.load()
+                if image.size != tuple(self.resolved.profile.output.image_size):
+                    return "image has the wrong size"
+        except FileNotFoundError:
+            return "image is missing"
+        except Exception as exc:
+            return f"image cannot be read: {type(exc).__name__}"
+        try:
+            evidence = record["mask_evidence"]
+            decode_mask_evidence((self.root / evidence["path"]).read_bytes(), evidence)
+        except FileNotFoundError:
+            return "mask archive is missing"
+        except Exception as exc:
+            return f"mask archive cannot be read: {type(exc).__name__}"
+        return None
+
+    def _discard_damaged_samples(self) -> list[dict[str, Any]]:
+        """Forget records whose files are lost, so their deterministic slots run again."""
+        samples = self.samples
+        with ThreadPoolExecutor(max_workers=min(8, os.cpu_count() or 1)) as executor:
+            problems = list(executor.map(self._sample_problem, samples))
+        damaged = [
+            {"slot": int(record["slot"]), "problem": problem}
+            for record, problem in zip(samples, problems)
+            if problem
+        ]
+        if damaged:
+            for item in damaged:
+                (self.root / "state" / "samples" / f"{item['slot']:08d}.json").unlink(missing_ok=True)
+            _atomic_jsonl(
+                self.root / "samples.jsonl",
+                [record for record, problem in zip(samples, problems) if not problem],
+            )
+        return damaged
 
     @property
     def samples(self) -> list[dict[str, Any]]:
@@ -293,7 +392,7 @@ class RunStore:
 
     def sample_identity(self, slot: int) -> tuple[str, str]:
         suffix = __import__("hashlib").sha256(f"{self.run_id}:{slot}".encode("utf-8")).hexdigest()[:8]
-        sample_id = f"{self.resolved.profile.run.label}_{slot:06d}_{suffix}"
+        sample_id = f"{self.label}_{slot:06d}_{suffix}"
         extension = "jpg" if self.resolved.profile.output.image_format == "jpeg" else self.resolved.profile.output.image_format
         return sample_id, f"{sample_id}.{extension}"
 

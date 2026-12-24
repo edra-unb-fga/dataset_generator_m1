@@ -3,8 +3,8 @@
 Use the same composer and explicit execution overrides on different machines. Scene/content identity,
 execution identity and exact-file/environment provenance are different fields in `run.json`. Moving a
 checkout does not change generation identity when logical source choices/content and renderer semantics
-are unchanged. Native libraries/versions may change pixels; no cross-version pixel guarantee or
-cross-machine resume is promised. Resume still requires the exact original contract/catalog.
+are unchanged. Native libraries/versions may change pixels; there is no cross-version pixel guarantee.
+[Resume](RUN_CONTROL.md#what-may-change-when-resuming) accepts other execution settings and records library changes.
 
 ## Local tuning without machine-specific source edits
 

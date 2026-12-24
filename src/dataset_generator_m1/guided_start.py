@@ -6,7 +6,7 @@ import shutil
 import sys
 import webbrowser
 import difflib
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from datetime import datetime
 from pathlib import Path
 from typing import Any, Callable, Literal
@@ -18,6 +18,7 @@ from rich.panel import Panel
 from rich.prompt import Confirm, Prompt
 from rich.table import Table
 
+from .assets import build_asset_catalog
 from .catalog import list_profiles, resolved_contract, show_profile
 from .config import load_profile, load_yaml_strict, resolve_family_name
 from .configurator import (
@@ -32,12 +33,13 @@ from .configurator import (
 )
 from .execution import format_execution_plan, resolve_worker_count
 from .families import family_names
-from .exporter import ExportOptions, export_pools, parse_splits
+from .exporter import EmptySplitError, ExportOptions, export_pools, parse_splits
 from .generator import GenerationOptions, generate_pool, probe_profile
 from .inspection import inspect_pool
 from .ownership import coordinator_ownership
 from .preflight import confirm_preflight, format_runtime
 from .preparation import PreparationRequest, prepare_generation
+from .runstore import require_resumable
 
 
 Stage = Literal["readiness", "selection", "essentials", "advanced", "review", "confirm", "running", "results", "cancelled", "done", "preflight"]
@@ -153,8 +155,10 @@ def discover_incomplete_runs(root: str | Path = ".") -> list[dict[str, Any]]:
             if config_path is not None:
                 try:
                     manifest = json.loads((control_path.parent / "run.json").read_text(encoding="utf-8"))
-                    compatible = load_profile(config_path).contract_hash == manifest.get("contract_hash")
-                except (OSError, ValueError, AttributeError, TypeError):
+                    candidate_profile = load_profile(config_path)
+                    require_resumable(manifest, candidate_profile, build_asset_catalog(candidate_profile))
+                    compatible = True
+                except (OSError, ValueError, AttributeError, TypeError, KeyError):
                     pass
             runs.append(
                 {
@@ -549,18 +553,21 @@ def run_guided_start(
         elif action in {"export-detection", "export-segmentation"}:
             task = action.removeprefix("export-")
             destination = output_dir.with_name(output_dir.name + f"-yolo-{task}")
-            exported = export_pools(
-                [output_dir],
-                destination,
-                ExportOptions(
-                    strategy="random",
-                    splits=parse_splits("train=0.8,val=0.1,test=0.1"),
-                    preserve_names=False,
-                    seed=42,
-                    task=task,
-                    mask_semantics="family",
-                ),
+            export_options = ExportOptions(
+                strategy="random",
+                splits=parse_splits("train=0.8,val=0.1,test=0.1"),
+                preserve_names=False,
+                seed=42,
+                task=task,
+                mask_semantics="family",
             )
+            try:
+                exported = export_pools([output_dir], destination, export_options)
+            except EmptySplitError as exc:
+                console.print(str(exc))
+                if not confirm("Export with empty splits anyway?", default=False):
+                    continue
+                exported = export_pools([output_dir], destination, replace(export_options, allow_empty_splits=True))
             counts = exported["split_counts"]
             count_text = ", ".join(f"{name}: {count}" for name, count in counts.items())
             empty = [name for name, count in counts.items() if count == 0]

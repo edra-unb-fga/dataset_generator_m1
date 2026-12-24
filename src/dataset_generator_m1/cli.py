@@ -232,6 +232,7 @@ def build_parser() -> argparse.ArgumentParser:
     export.add_argument("--splits", default="train=0.8,val=0.1,test=0.1")
     export.add_argument("--output-dir")
     export.add_argument("--analyze-only", action="store_true")
+    export.add_argument("--allow-empty-splits", action="store_true", help="Export even when a requested split gets no images")
     export.add_argument("--preserve-names", action="store_true")
     export.add_argument("--seed", type=int, default=42)
     _common(export)
@@ -419,6 +420,7 @@ def _run(args: argparse.Namespace) -> dict[str, Any]:
                 task=args.task,
                 mask_semantics=args.mask_semantics,
                 analyze_only=args.analyze_only,
+                allow_empty_splits=args.allow_empty_splits,
             ),
         )
     raise ValueError("Unsupported command")

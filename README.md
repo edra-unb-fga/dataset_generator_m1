@@ -91,11 +91,11 @@ uv run python -m dataset_generator_m1 preview backgrounds --config examples/conf
 uv run python -m dataset_generator_m1 preview scenes --config examples/configs/landing_minimal.yaml --variants examples/configs/landing_variants.yaml --samples 8 --output-dir outputs/scene-preview
 ```
 
-Generate or resume a pool:
+Generate a pool. Then add `--resume` to continue it after an interruption, or to make it larger:
 
 ```powershell
 uv run python -m dataset_generator_m1 generate --config examples/configs/landing_minimal.yaml --num-images 50 --output-dir outputs/landing-expA --workers auto --qa-samples 12
-uv run python -m dataset_generator_m1 generate --config examples/configs/landing_minimal.yaml --num-images 50 --output-dir outputs/landing-expA --workers auto --qa-samples 12 --resume
+uv run python -m dataset_generator_m1 generate --config examples/configs/landing_minimal.yaml --num-images 60 --output-dir outputs/landing-expA --workers 2 --qa-samples 12 --resume
 ```
 
 Inspect and control a live run from another terminal:
@@ -121,11 +121,14 @@ uv run python -m dataset_generator_m1 export --pool outputs/landing-expA --forma
 uv run python -m dataset_generator_m1 export --pool outputs/landing-expA --format yolo --task segmentation --mask-semantics family --output-dir outputs/landing-yolo-segmentation
 ```
 
-To resume, repeat the original options, including `--workers` and `--qa-samples`. Different values are refused.
+When resuming, the image count may increase, and `--workers` and `--qa-samples` may change. Settings that
+change the images, such as the seed or image size, are refused. Resume also checks every saved image and
+mask, and makes missing or damaged ones again.
 
-A `random` split gives every subset images, but subsets can share artwork and backgrounds. Do not use it to
-claim results on unseen sources. `asset-disjoint` prevents sharing, but a small pool often lands in a single
-split, so check the `--analyze-only` report first. To plan separate sources before generating, use
+Export stops if a requested split would get no images; `--allow-empty-splits` overrides this. `data.yaml`
+lists only splits that have images. With a `random` split, subsets can share artwork and backgrounds, so do
+not use it to claim results on unseen sources. `asset-disjoint` prevents sharing, but a small pool often
+cannot fill every split, so check the `--analyze-only` report first. To plan separate sources before generating, use
 [source partitions](docs/SOURCE_PARTITIONS.md).
 
 For a one-image smoke test, use `--strategy random --splits train=1` on the export command: a
@@ -169,7 +172,7 @@ and forced effects without changing defaults. [Pinned materials and planar UV ma
 support offline reuse and keep colour maps separate from normal/roughness data. Use `materials --help`
 and `catalog show builtin:appearance/drone-daylight-candidate` to explore them.
 
-Generation writes `run.json`, `samples.jsonl`, `rejections.jsonl`, `metrics.jsonl`, `summary.json`, atomic images, exact cropped-alpha mask archives, and a small `qa/index.html` gallery. Detection export remains the default; pool-v2 also supports YOLO instance segmentation without rerendering. See [docs/SEGMENTATION.md](docs/SEGMENTATION.md). Resume requires the same resolved contract and asset-catalog fingerprint.
+Generation writes `run.json`, `samples.jsonl`, `rejections.jsonl`, `metrics.jsonl`, `summary.json`, atomic images, exact cropped-alpha mask archives, and a small `qa/index.html` gallery. Detection export remains the default; pool-v2 also supports YOLO instance segmentation without rerendering. See [docs/SEGMENTATION.md](docs/SEGMENTATION.md). Resume requires the same scenes and asset files; see [run control](docs/RUN_CONTROL.md#what-may-change-when-resuming).
 
 See [CONTEXT.md](CONTEXT.md) for the domain language, [docs/SPEC.md](docs/SPEC.md) for the normative
 contract, [docs/DEVELOPMENT.md](docs/DEVELOPMENT.md) for contribution and verification rules,

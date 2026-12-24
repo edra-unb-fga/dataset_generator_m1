@@ -25,6 +25,35 @@ class ExportOptions:
     task: str = "detection"
     mask_semantics: str = "family"
     analyze_only: bool = False
+    allow_empty_splits: bool = False
+
+
+class EmptySplitError(ValueError):
+    """A requested split would receive no images."""
+
+
+# Keys with another meaning in the YOLO data file.
+_RESERVED_SPLIT_NAMES = {"path", "names", "nc", "channels", "download"}
+
+
+def _require_populated_splits(assignments: dict[str, str], splits: dict[str, float], strategy: str) -> None:
+    counts = {name: 0 for name in splits}
+    for split in assignments.values():
+        counts[split] += 1
+    empty = [name for name, count in counts.items() if not count]
+    if not empty:
+        return
+    advice = (
+        "Generate more images, or request fewer splits."
+        if strategy in {"random", "stratified"}
+        else "Images that share sources must stay together. Review --analyze-only, add sources, "
+        "or plan separate sources before generating (docs/SOURCE_PARTITIONS.md)."
+    )
+    raise EmptySplitError(
+        f"Empty split: {', '.join(empty)} would get no images "
+        f"({', '.join(f'{name}={count}' for name, count in counts.items())}). {advice} "
+        "Pass --allow-empty-splits to export anyway."
+    )
 
 
 def parse_splits(value: str) -> dict[str, float]:
@@ -33,6 +62,8 @@ def parse_splits(value: str) -> dict[str, float]:
         name, raw = item.split("=", 1)
         if not re.fullmatch(r"[A-Za-z][A-Za-z0-9_-]*", name.strip()) or name.strip() in result:
             raise ValueError("Split names must be unique path-safe identifiers")
+        if name.strip() in _RESERVED_SPLIT_NAMES:
+            raise ValueError(f"Split name is reserved by the YOLO data file: {name.strip()}")
         result[name.strip()] = float(raw)
     if not result or any(not math.isfinite(weight) or weight <= 0 for weight in result.values()):
         raise ValueError("Splits must contain positive name=weight entries")
@@ -224,6 +255,8 @@ def export_pools(
                 "comparisons": split_plan["comparisons"],
             },
         }
+    if not options.allow_empty_splits:
+        _require_populated_splits(assignments, splits, options.strategy)
     assert output is not None
     output.mkdir(parents=True, exist_ok=True)
     counts = {name: 0 for name in splits}
@@ -268,7 +301,8 @@ def export_pools(
                 "source_pool_id": identities[int(sample["_pool_index"])]["pool_id"],
             }
         )
-    data = {"path": ".", "train": "images/train", "val": "images/val", "test": "images/test", "names": {index: name for index, name in enumerate(classes)}}
+    populated = {name: f"images/{name}" for name, count in counts.items() if count}
+    data = {"path": ".", **populated, "names": {index: name for index, name in enumerate(classes)}}
     (output / "data.yaml").write_text(yaml.safe_dump(data, sort_keys=False), encoding="utf-8")
     summary = {
         "schema_version": 1,

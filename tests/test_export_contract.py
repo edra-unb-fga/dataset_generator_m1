@@ -8,7 +8,7 @@ import yaml
 from PIL import Image
 
 from dataset_generator_m1.annotation_evidence import encode_mask_evidence
-from dataset_generator_m1.exporter import ExportOptions, export_pools
+from dataset_generator_m1.exporter import ExportOptions, export_pools, parse_splits
 from dataset_generator_m1.split_planning import plan_asset_disjoint_splits
 
 
@@ -88,7 +88,9 @@ def test_export_handles_pool_identity_collisions_and_remaps_classes(tmp_path: Pa
     summary = export_pools(
         [left, right],
         tmp_path / "export",
-        ExportOptions(strategy="asset-disjoint", splits={"train": 0.5, "val": 0.5}, preserve_names=True),
+        ExportOptions(
+            strategy="asset-disjoint", splits={"train": 0.5, "val": 0.5}, preserve_names=True, allow_empty_splits=True
+        ),
     )
 
     assert len(summary["samples"]) == 2
@@ -224,7 +226,7 @@ def test_analyze_only_writes_no_export_tree_and_matches_embedded_analysis(tmp_pa
     exported = export_pools(
         [left, right],
         tmp_path / "actual-export",
-        ExportOptions(strategy="asset-disjoint", splits={"train": 0.5, "val": 0.5}),
+        ExportOptions(strategy="asset-disjoint", splits={"train": 0.5, "val": 0.5}, allow_empty_splits=True),
     )
 
     assert analysis["mode"] == "analyze-only"
@@ -314,3 +316,25 @@ def test_historical_one_class_pad_pool_exports_separately_and_refuses_mixed_expo
 
     with pytest.raises(ValueError, match="Cannot mix historical one-class"):
         export_pools([old_pad, new_pad], None, ExportOptions(strategy="asset-disjoint", analyze_only=True))
+
+
+@pytest.mark.parametrize("strategy", ["random", "stratified", "asset-disjoint"])
+def test_export_refuses_an_empty_split_unless_allowed(tmp_path: Path, strategy: str) -> None:
+    pool, output = tmp_path / "pool", tmp_path / "export"
+    make_pool(pool, "class-a", background="root0/a.png")
+    splits = {"train": 0.8, "val": 0.1, "test": 0.1}
+
+    with pytest.raises(ValueError, match="Empty split: .*--allow-empty-splits"):
+        export_pools([pool], output, ExportOptions(strategy=strategy, splits=splits))
+    assert not output.exists()
+
+    summary = export_pools([pool], output, ExportOptions(strategy=strategy, splits=splits, allow_empty_splits=True))
+    filled = [name for name, count in summary["split_counts"].items() if count]
+    data = yaml.safe_load((output / "data.yaml").read_text(encoding="utf-8"))
+    assert {name for name in data if name not in {"path", "names"}} == set(filled)
+    assert all((output / data[name]).is_dir() for name in filled)
+
+
+def test_split_names_cannot_replace_yolo_keys() -> None:
+    with pytest.raises(ValueError, match="reserved"):
+        parse_splits("train=0.9,names=0.1")
