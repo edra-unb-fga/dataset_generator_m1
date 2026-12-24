@@ -10,7 +10,7 @@ polygons are measured, lossy export representations.
 - `visible`: the coverage still attributable to the object after later objects are composited.
 - `family`: use the family annotation policy (`visible` for landing and manometro).
 
-The binary policy is currently `alpha > 8`, matching detection boxes. Landing follows the alpha-defined
+The binary policy is `alpha > 127` in the built-in families, about half coverage, matching detection boxes. Landing follows the alpha-defined
 circular base; manometro deliberately retains the complete transformed square. Current families do not
 overlap objects, so their full and visible masks normally coincide.
 
@@ -34,7 +34,8 @@ uv run python -m dataset_generator_m1 export `
 
 The exporter validates every pool and archive before creating the destination. Each mask is converted to
 one normalized YOLO polygon with targets of at least `0.995` rasterized IoU and at most `1%` absolute area
-error. Holes and disconnected components cannot be represented exactly by one YOLO polygon: export
+error. Exported outlines are currently about half a pixel small on each side, which the reported IoU does not show
+(issue #110). Holes and disconnected components cannot be represented exactly by one YOLO polygon: export
 continues deterministically, records per-instance findings in `export.json`, and returns
 `complete_with_warnings`. The pool mask remains lossless and unchanged.
 

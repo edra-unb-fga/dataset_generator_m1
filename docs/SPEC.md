@@ -55,6 +55,8 @@ experiment augmentations --config COMPOSER --output-dir DIR [--matrix MATRIX] [-
 experiment placement --config COMPOSER --samples N --qa-samples N --output-dir DIR
 benchmark --config COMPOSER --output-dir DIR [--samples N] [--warmup N]
 compare --left ARTIFACT --right ARTIFACT --output-dir DIR
+preflight --config COMPOSER --output-dir DIR [--workers auto|N]
+partition | evaluate prepare|score|compare | reference | materials | execution (see their guides or --help)
 export --pool DIR [--pool DIR...] --format yolo --strategy random|stratified|asset-disjoint --splits ... [--analyze-only] [--output-dir DIR]
 ```
 

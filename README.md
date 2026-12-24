@@ -1,10 +1,14 @@
 # Dataset Generator M1
 
-Auditable synthetic YOLO generation for the `landing`, `landing-pad`, and `manometro` families.
+Generate labelled detector datasets from target designs and backgrounds, and inspect how every image was
+made. See the [objectives](docs/OBJECTIVES.md) for the purpose and research question, and the
+[roadmap](docs/ROADMAP.md) for what comes next.
+
+The 2D generator ships with the `landing`, `landing-pad`, and `manometro` families.
 `landing-pad` generates complete rectangular panels using the shared planar renderer; its shipped
 blue/yellow pads come from the supplied takeoff and landing SVG artwork. Use a foreground-root override
-to supply other artwork. See [the delivery contract](docs/PRACTICAL_WORKFLOW.md) for count-policy and
-split semantics.
+to supply other artwork. See the [specification](docs/SPEC.md) for
+count policies and [source partitions](docs/SOURCE_PARTITIONS.md) for splits that share no artwork or backgrounds.
 
 The generator uses deterministic scene plans, one shared foreground/background homography,
 alpha-evidence-derived annotations, versioned background-mixing recipes, resumable pools, Rich live
@@ -91,7 +95,7 @@ Generate or resume a pool:
 
 ```powershell
 uv run python -m dataset_generator_m1 generate --config examples/configs/landing_minimal.yaml --num-images 50 --output-dir outputs/landing-expA --workers auto --qa-samples 12
-uv run python -m dataset_generator_m1 generate --config examples/configs/landing_minimal.yaml --num-images 50 --output-dir outputs/landing-expA --workers auto --resume
+uv run python -m dataset_generator_m1 generate --config examples/configs/landing_minimal.yaml --num-images 50 --output-dir outputs/landing-expA --workers auto --qa-samples 12 --resume
 ```
 
 Inspect and control a live run from another terminal:
@@ -113,9 +117,16 @@ Benchmark, compare, and export:
 uv run python -m dataset_generator_m1 benchmark --config examples/configs/landing_minimal.yaml --output-dir outputs/bench-A
 uv run python -m dataset_generator_m1 compare --left outputs/bench-A --right outputs/bench-B --output-dir outputs/bench-comparison
 uv run python -m dataset_generator_m1 export --pool outputs/landing-expA --strategy asset-disjoint --splits train=0.8,val=0.1,test=0.1 --analyze-only --output-format json
-uv run python -m dataset_generator_m1 export --pool outputs/landing-expA --format yolo --strategy asset-disjoint --splits train=0.8,val=0.1,test=0.1 --output-dir outputs/landing-yolo
+uv run python -m dataset_generator_m1 export --pool outputs/landing-expA --format yolo --strategy random --splits train=0.8,val=0.1,test=0.1 --output-dir outputs/landing-yolo
 uv run python -m dataset_generator_m1 export --pool outputs/landing-expA --format yolo --task segmentation --mask-semantics family --output-dir outputs/landing-yolo-segmentation
 ```
+
+To resume, repeat the original options, including `--workers` and `--qa-samples`. Different values are refused.
+
+A `random` split gives every subset images, but subsets can share artwork and backgrounds. Do not use it to
+claim results on unseen sources. `asset-disjoint` prevents sharing, but a small pool often lands in a single
+split, so check the `--analyze-only` report first. To plan separate sources before generating, use
+[source partitions](docs/SOURCE_PARTITIONS.md).
 
 For a one-image smoke test, use `--strategy random --splits train=1` on the export command: a
 train/validation/test split cannot give each subset a sample from a single image. Each YOLO export
@@ -142,10 +153,11 @@ variation. Try `examples/configs/landing-pad_camera-minimal.yaml`, or the explic
 `landing-pad_direct-camera.yaml`. The [profile tradeoff study](docs/experiments/profile-tradeoffs-v1/README.md)
 compares visuals, per-stage cost, background mixtures and full generation without changing defaults.
 
-Override files and typed leaves compose without changing code:
+Change settings for one command without editing the composer. `--overrides FILE` accepts the same settings
+from a [YAML file](docs/CONFIGURATION.md#override-precedence):
 
 ```powershell
-uv run python -m dataset_generator_m1 resolve --config examples/configs/landing_minimal.yaml --overrides experiments/run-overrides.yaml --set run.num_images=200 --set execution.workers=4
+uv run python -m dataset_generator_m1 resolve --config examples/configs/landing_minimal.yaml --set run.num_images=200 --set execution.workers=4
 ```
 
 Every command supports `--display auto|live|full|plain|quiet` and `--output-format human|json`. JSON mode produces one machine-readable result document. Rich follows standard terminal detection and `NO_COLOR`.

@@ -111,7 +111,7 @@ Use a versioned override file for experiments and repeated `--set` for deliberat
 ```powershell
 uv run python -m dataset_generator_m1 generate `
   --config examples/configs/my-landing.yaml `
-  --overrides experiments/run-overrides.yaml `
+  --overrides configs/local/run-overrides.yaml `
   --num-images 100 `
   --workers auto `
   --set run.num_images=200 `

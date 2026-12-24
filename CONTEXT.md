@@ -18,6 +18,8 @@ This file defines the project language. It intentionally describes the domain, n
   silhouette before later-object occlusion; visible coverage is the final attributable contribution.
 - **Generation pool**: a resumable, auditable collection of compatible samples and rejections. It is not yet a train/validation/test dataset.
 - **Run control record**: the atomic desired/actual coordinator state paired with an append-only event log for pause, continue, stop, completion, and resume.
+- **Variation**: the measured spread of named factors across a dataset, such as light, wear, tilt or background.
+- **Realism**: physically based light and geometry. It does not mean that an image looks convincing.
 - **Variant**: a named, schema-validated overlay used to compare experimental scene or appearance settings while preserving shared choices and random quantiles.
 - **Appearance treatment**: one ordered background/foreground/final effect configuration in a paired study. It may change pixels but not assets, geometry, masks, annotations, recipes, or output dimensions.
 - **Effect trace**: the stable transform ID, independent seed, activation, sampled parameters, pixel count, and exclusive call duration recorded by the production renderer.
