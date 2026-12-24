@@ -23,16 +23,34 @@ Generation holds an OS-backed exclusive lease in `coordinator.lock` before recov
 writing pool artifacts. The lock file persists; do not delete it to recover a run. The operating system
 releases ownership when the coordinator exits or is terminated. `run status` reports active, inactive,
 uncertain, or historical unrecorded ownership. Resume refuses an active owner; after termination,
-explicit `generate --resume` reacquires ownership before recovery. Cross-machine resume is not supported.
+explicit `generate --resume` reacquires ownership before recovery. A pool may be
+moved to another computer and resumed there, but never run it from two computers at once: the lock
+protects a pool only on one computer.
 
 - `pause` changes the desired state immediately. The coordinator finishes its current sample or bounded
   process-worker batch, reports `draining`, checkpoints committed results, and then becomes `paused`.
 - A paused coordinator stays alive but schedules no work. `continue` resumes that same process.
 - `stop` drains bounded in-flight work, writes an `interrupted` summary, and exits with a resumable pool.
-- `generate --resume` verifies the unchanged configuration and asset fingerprints and continues missing
-  deterministic slots. It also repairs readable JSONL streams from their per-record atomic journals.
+- `generate --resume` checks that the scenes and asset files are unchanged, then makes the missing images.
+  It also repairs readable JSONL streams from their per-record atomic journals.
 - Complete, interrupted, and failed runs reject further external control requests. An explicit resume may
   reopen a run for repair or remaining work.
+
+### What may change when resuming
+
+| Setting | On resume |
+|---|---|
+| Image count | May increase. `run.json` records the new target and lists each increase under `growth`. |
+| Workers, telemetry, QA, label, tags, run limits | May change. QA settings apply only to newly made images; the original label stays in file names. |
+| Location of the checkout or settings files | May change. |
+| Seed, image size, appearance, sampling or any other scene setting | Refused. |
+| Artwork, backgrounds or their metadata | Refused. |
+| Renderer version | Refused. |
+
+Resume reads back every saved image and mask. It makes missing or damaged ones again in the same slot, and
+lists them under `resume.damaged_slots` in `summary.json`. Repeating a slot with the same library versions
+gives the same image. If NumPy, OpenCV, Albumentations or Pillow changed since the pool started,
+`resume.software_changes` lists the versions, because new images may differ slightly.
 
 Live throughput and ETA use active coordinator time only; paused time is reported separately. On resume,
 the ETA window starts after historical records are replayed, so prior samples are not counted as newly

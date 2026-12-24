@@ -64,13 +64,24 @@ def test_incomplete_run_discovery_resolves_a_resumable_managed_composer(tmp_path
     run = tmp_path / "outputs" / "runs" / "landing" / "incomplete"
     run.mkdir(parents=True)
     (run / "control.json").write_text('{"actual_state":"interrupted"}', encoding="utf-8")
+    from dataset_generator_m1.assets import build_asset_catalog
     from dataset_generator_m1.config import load_profile
-    (run / "run.json").write_text(json.dumps({"invocation": ["start", "--config", "landing.yaml"], "contract_hash": load_profile(config).contract_hash}), encoding="utf-8")
+    from dataset_generator_m1.runstore import RunStore
+
+    resolved = load_profile(config)
+    (run / "control.json").unlink()
+    RunStore.open(run, resolved, build_asset_catalog(resolved), resume=False, invocation=("start", "--config", "landing.yaml"))
+    (run / "control.json").write_text('{"actual_state":"interrupted"}', encoding="utf-8")
 
     discovered = discover_incomplete_runs(tmp_path)
 
     assert discovered[0]["resumable"] is True
     assert discovered[0]["config_path"] == config
+
+    manifest = json.loads((run / "run.json").read_text(encoding="utf-8"))
+    manifest["generation_identity"]["sha256"] = "0" * 64
+    (run / "run.json").write_text(json.dumps(manifest), encoding="utf-8")
+    assert discover_incomplete_runs(tmp_path)[0]["resumable"] is False
 
 
 def test_non_tty_start_refuses_with_atomic_command_guidance(capsys) -> None:
@@ -168,7 +179,7 @@ def test_guided_journey_saves_prepares_generates_and_inspects(tmp_path: Path, mo
     config.write_text(source.read_text(encoding="utf-8"), encoding="utf-8")
     output = tmp_path / "guided-output"
     answers = iter(["continue", "1", "42", "1", "192", "128", str(output), "prepare", "qa", "export-detection", "exit"])
-    confirmations = iter([True, False, True, True])
+    confirmations = iter([True, False, True, True, True])
 
     class _TTY:
         @staticmethod
@@ -192,6 +203,7 @@ def test_guided_journey_saves_prepares_generates_and_inspects(tmp_path: Path, mo
     assert Path(result["config"]).parent == tmp_path / "configs"
     assert (output / "summary.json").is_file()
     assert "QA gallery:" in console.file.getvalue()
+    assert "Empty split:" in console.file.getvalue()
     assert "Empty splits:" in console.file.getvalue()
     assert (tmp_path / "guided-output-yolo-detection" / "export.json").is_file()
 

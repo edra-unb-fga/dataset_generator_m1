@@ -57,7 +57,7 @@ benchmark --config COMPOSER --output-dir DIR [--samples N] [--warmup N]
 compare --left ARTIFACT --right ARTIFACT --output-dir DIR
 preflight --config COMPOSER --output-dir DIR [--workers auto|N]
 partition | evaluate prepare|score|compare | reference | materials | execution (see their guides or --help)
-export --pool DIR [--pool DIR...] --format yolo --strategy random|stratified|asset-disjoint --splits ... [--analyze-only] [--output-dir DIR]
+export --pool DIR [--pool DIR...] --format yolo --strategy random|stratified|asset-disjoint --splits ... [--analyze-only] [--allow-empty-splits] [--output-dir DIR]
 ```
 
 `start` is an interactive orchestration interface over the same atomic contracts. It discovers composers,
@@ -245,9 +245,9 @@ POOL/
   state/              # internal atomic commit journal
 ```
 
-Pool schema v2 is mask-capable by default. `run.json` is immutable and contains the resolved profile/family/recipes, run identity, contract and catalog hashes, capabilities, annotation policy, sanitized invocation, preflight result and receipt binding, dependency/schema/generator versions, Git commit/dirty state, and sanitized hardware summary. Usernames, hostnames, environment dumps, and absolute source paths are excluded.
+Pool schema v2 is mask-capable by default. `run.json` changes only when a pool grows (its target, generation identity and `growth` list) and contains the resolved profile/family/recipes, run identity, contract and catalog hashes, capabilities, annotation policy, sanitized invocation, preflight result and receipt binding, dependency/schema/generator versions, Git commit/dirty state, and sanitized hardware summary. Usernames, hostnames, environment dumps, and absolute source paths are excluded.
 
-Images and mask archives are atomically replaced before an fsynced per-record commit journal is updated and the readable JSONL stream is appended. Each annotation has a deterministic instance ID referencing cropped uint8 full/visible alpha coverage, with identical semantics deduplicated inside a non-pickle NPZ archive. Archive, array, shape, origin, and hash evidence is inspectable. Resume reconciles JSONL from that journal after a partial append. Names combine a readable run label, zero-padded slot, and stable hash. Resume is permitted only when contract, catalog, and pool schema match. Pool-v1 remains inspectable and detection-exportable but cannot resume into v2. Completed slots are not regenerated; rejected attempt indices continue deterministically. Summary status is `complete`, `interrupted`, or `failed`.
+Images and mask archives are atomically replaced before an fsynced per-record commit journal is updated and the readable JSONL stream is appended. Each annotation has a deterministic instance ID referencing cropped uint8 full/visible alpha coverage, with identical semantics deduplicated inside a non-pickle NPZ archive. Archive, array, shape, origin, and hash evidence is inspectable. Resume reconciles JSONL from that journal after a partial append. Names combine a readable run label, zero-padded slot, and stable hash. Resume is permitted when the generation identity (ignoring the image count), catalog, renderer semantics, and pool schema match; the image count may only increase. Resume reads back every committed image and mask archive and regenerates slots whose files are missing or damaged. The original contract hash, run ID and label are kept. Pools without a recorded generation identity require an equal contract hash. Pool-v1 remains inspectable and detection-exportable but cannot resume into v2. Intact completed slots are not regenerated; rejected attempt indices continue deterministically. Summary status is `complete`, `interrupted`, or `failed`.
 
 `control.json` is the atomically replaced desired/actual state record; `control-events.jsonl` is its fsynced audit stream. Pause drains the current bounded work window before the coordinator idles, continue reuses that coordinator, and stop produces an interrupted/resumable pool. Live ETA excludes paused time and begins a fresh measurement window after resume replay. The normative operator workflow is in [RUN_CONTROL.md](RUN_CONTROL.md).
 
@@ -270,7 +270,7 @@ JSON/JSONL summary plus an image-first report, spatial heatmap, and bounded fail
 pools retain compact diagnostics; rejected-plan images exist only in explicit ignored studies. The
 study never tunes spacing, attempts, visibility thresholds, or acceptance policy.
 
-Export validates every source pool before creating its destination, merges compatible pools, builds a union class catalog, remaps class IDs, resolves identity and filename collisions, and writes YOLO images, labels, `data.yaml`, and `export.json`. Detection remains the default. `--task segmentation` projects the selected `family|visible|full` exact mask into one measured polygon per instance. The bounded projection targets rasterized IoU `>= 0.995` and absolute area error `<= 1%`; holes and disconnected components produce deterministic best-effort polygons and `complete_with_warnings`, while exact masks remain canonical. Serialized provenance contains logical pool IDs, schema/contract/catalog hashes, and run-manifest hashes, never absolute source-pool paths. Split assignment is deterministic.
+Export validates every source pool before creating its destination, merges compatible pools, builds a union class catalog, remaps class IDs, resolves identity and filename collisions, and writes YOLO images, labels, `data.yaml`, and `export.json`. Detection remains the default. `--task segmentation` projects the selected `family|visible|full` exact mask into one measured polygon per instance. The bounded projection targets rasterized IoU `>= 0.995` and absolute area error `<= 1%`; holes and disconnected components produce deterministic best-effort polygons and `complete_with_warnings`, while exact masks remain canonical. Serialized provenance contains logical pool IDs, schema/contract/catalog hashes, and run-manifest hashes, never absolute source-pool paths. Split assignment is deterministic. Export fails before writing when a requested split would be empty, unless `--allow-empty-splits` is given; `data.yaml` names only splits with images.
 
 The deep split-planning module unions samples sharing foreground or synthesized-background sources,
 reports connected component sizes, per-class component support, negatives, requested/achievable sample
@@ -319,10 +319,9 @@ in experimental watchdog output are separate proportional/private physical-memor
 missing platform support is explicit, not zero usage.
 
 New run manifests distinguish normalized generation identity from execution/software identity and
-exact-file provenance. Equivalent fresh runs can be compared across checkout roots; historical resume
-continues to require strict contract/catalog equality. When present, the generation
-identity must also match the effective profile. Prepared runs bind the resolved settings
-and preflight result so editing either invalidates reuse. No cross-machine resume is promised.
+exact-file provenance. Equivalent fresh runs can be compared across checkout roots. Resume compares
+the generation identity and catalog, as section 7 describes. Prepared runs bind the resolved settings
+and preflight result so editing either invalidates reuse. A pool may resume on another machine; identical pixels across library versions are not promised, and version changes are recorded.
 
 ### Experimental drone scenarios and materials
 

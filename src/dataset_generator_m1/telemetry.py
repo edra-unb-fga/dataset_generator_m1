@@ -391,10 +391,16 @@ class RunReporter:
         if self.mode != "quiet":
             status = summary.get("status", "unknown")
             color = "green" if status == "complete" else "yellow"
+            resume = summary.get("resume") or {}
+            notes = []
+            if resume.get("damaged_slots"):
+                notes.append(f"Found {len(resume['damaged_slots'])} saved samples with missing or damaged files; their slots were queued again.")
+            if resume.get("software_changes"):
+                notes.append(f"Library versions changed since this pool started: {', '.join(resume['software_changes'])}. New images may differ slightly.")
             self.console.print(
                 Group(
                     Panel(
-                        f"[{color}]{status}[/] — {summary.get('accepted_samples', 0)}/{summary.get('target_samples', 0)} samples",
+                        f"[{color}]{status}[/] — {summary.get('accepted_samples', 0)}/{summary.get('target_samples', 0)} samples" + "".join(f"\n{note}" for note in notes),
                         title="Persistent run results",
                     ),
                     Columns(

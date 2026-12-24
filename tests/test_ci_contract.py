@@ -48,6 +48,19 @@ def test_full_cli_workflow_is_opt_in_and_covers_both_families() -> None:
     assert "outputs/ci/**/images/**" not in workflow
 
 
+def test_full_cli_workflow_follows_the_readme_commands() -> None:
+    workflow = (ROOT / ".github/workflows/full-cli.yml").read_text(encoding="utf-8")
+    prefix = "uv run python -m dataset_generator_m1 "
+    commands = [
+        line.removeprefix(prefix).split()[0]
+        for line in (ROOT / "README.md").read_text(encoding="utf-8").splitlines()
+        if line.startswith(prefix) and "outputs/landing-expA" in line
+        and line.removeprefix(prefix).split()[0] in {"preflight", "generate", "export"}
+    ]
+    assert commands == ["preflight", "generate", "generate", "export", "export", "export"]
+    assert "outputs-readme.sh" in workflow
+
+
 def test_windows_validation_uses_latest_supported_python() -> None:
     workflow = (ROOT / ".github/workflows/windows-full.yml").read_text(encoding="utf-8")
     assert 'python-version: "3.14"' in workflow
