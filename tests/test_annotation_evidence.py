@@ -98,3 +98,56 @@ def test_polygonization_warns_but_returns_best_effort_for_lossy_topology() -> No
     assert result.holes == 1
     assert result.status == "complete_with_warnings"
     assert {item["code"] for item in result.warnings} >= {"MULTIPLE_COMPONENTS", "MASK_HOLES_FILLED"}
+
+
+def _independent_iou(polygon, mask):
+    from pycocotools import mask as coco
+
+    height, width = mask.shape
+    outline = coco.merge(coco.frPyObjects([[float(v) for point in polygon for v in point]], height, width))
+    truth = coco.encode(np.asfortranarray(mask.astype(np.uint8)))
+    return float(coco.iou([outline], [truth], [0])[0][0])
+
+
+@pytest.mark.parametrize("size", [1, 2, 3, 8, 20, 100])
+def test_outline_of_a_square_follows_its_pixel_edges(size) -> None:
+    mask = np.zeros((128, 128), np.uint8)
+    mask[5:5 + size, 9:9 + size] = 255
+    result = polygonize_coverage(mask, alpha_threshold=127)
+    assert set(result.polygon) == {(9, 5), (9 + size, 5), (9 + size, 5 + size), (9, 5 + size)}
+    assert result.iou == 1.0 and _independent_iou(result.polygon, mask > 127) == 1.0
+
+
+@pytest.mark.parametrize("height,width", [(1, 1), (1, 20), (20, 1), (2, 20)])
+def test_very_thin_objects_have_a_valid_outline(height, width) -> None:
+    mask = np.zeros((32, 32), np.uint8)
+    mask[-height:, -width:] = 255  # Touch the image border, where coordinates equal the image size.
+    result = polygonize_coverage(mask, alpha_threshold=127)
+    assert result.status == "complete" and result.iou == 1.0
+    assert max(x for x, _ in result.polygon) == 32
+
+
+@pytest.mark.parametrize("radius,angle", [(6, 0), (15, 20), (60, 45)])
+def test_reported_fidelity_matches_an_independent_rasteriser(radius, angle) -> None:
+    import cv2
+
+    for shape in ("disc", "box"):
+        mask = np.zeros((200, 200), np.uint8)
+        if shape == "disc":
+            cv2.circle(mask, (100, 97), radius, 255, -1)
+        else:
+            cv2.fillConvexPoly(mask, cv2.boxPoints(((100, 97), (2 * radius, radius), angle)).astype(np.int32), 255)
+        result = polygonize_coverage(mask, alpha_threshold=127)
+        assert abs(result.iou - _independent_iou(result.polygon, mask > 127)) < 0.02
+        assert result.iou >= 0.95
+
+
+def test_random_masks_always_produce_an_outline() -> None:
+    rng = np.random.default_rng(3)
+    for _ in range(200):
+        mask = (rng.random((7, 9)) < rng.uniform(0.05, 0.9)).astype(np.uint8) * 255
+        if mask.any():
+            result = polygonize_coverage(mask, alpha_threshold=127)
+            assert len(result.polygon) >= 3 and result.iou > 0
+            if result.components == 1 and result.holes == 0:
+                assert result.iou > 0.6

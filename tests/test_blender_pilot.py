@@ -63,17 +63,21 @@ def test_coco_bridge_and_optional_yolo_preserve_complete_labels(tmp_path):
     with pytest.raises(ValueError,match='checksum'):export_coco(tmp_path)
 
 
-def test_conversion_failure_keeps_coco_and_complete_detection(tmp_path):
+@pytest.mark.parametrize('outline_fails',[False,True])
+def test_one_pixel_targets_convert_and_outline_failure_keeps_detection(tmp_path,monkeypatch,outline_fails):
+    from dataset_generator_m1 import annotation_evidence
+    if outline_fails:
+        def fail(*_args,**_kwargs):raise ValueError('outline unavailable')
+        monkeypatch.setattr(annotation_evidence,'polygonize_coverage',fail)
     scene=fake_study(tmp_path)
-    # One-pixel targets have valid COCO/detection masks but no polygon.
     mask=np.zeros((1,32,48),bool);mask[0,10,10]=True
     np.savez_compressed(scene/'masks.npz',visible=mask,full=mask)
     row=json.loads((scene/'result.json').read_text());row['files']['masks.npz']=digest_file(scene/'masks.npz')
     (scene/'result.json').write_text(json.dumps(row))
     export_coco(tmp_path);statuses=export_yolo(tmp_path)
     assert statuses['detection']['status']=='complete'
-    assert statuses['segmentation']['status']=='unavailable'
-    assert not (tmp_path/'yolo-segmentation').exists()
+    assert statuses['segmentation']['status']==('unavailable' if outline_fails else 'complete')
+    assert (tmp_path/'yolo-segmentation').exists() is not outline_fails
     assert (tmp_path/'coco-visible.json').exists()
 
 
